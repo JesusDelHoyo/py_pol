@@ -2259,7 +2259,7 @@ class Parameters_Stokes_vector(object):
                             shape=None,
                             verbose=False,
                             draw=False):
-        """Calculates the degree of polarization (DP) of the Stokes vectors.
+        r"""Calculates the degree of polarization (DP) of the Stokes vectors.
 
         $DP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}+S_{3}^{2}}}{S_{0}}$
 
@@ -2347,7 +2347,7 @@ class Parameters_Stokes_vector(object):
                                    shape=None,
                                    verbose=False,
                                    draw=False):
-        """Calculates the degree of linear polarization (DLP) of the Stokes vectors.
+        r"""Calculates the degree of linear polarization (DLP) of the Stokes vectors.
 
         $DLP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}{S_{0}}$
 
@@ -2491,7 +2491,7 @@ class Parameters_Stokes_vector(object):
               shape=None,
               verbose=False,
               draw=False):
-        """Phase shift between $E_x$ and $E_y$ electric field components.
+        r"""Phase shift between $E_x$ and $E_y$ electric field components.
 
         .. math:: \delta_2 - \delta_1.
 
@@ -2537,7 +2537,7 @@ class Parameters_Stokes_vector(object):
               shape=None,
               verbose=False,
               draw=False):
-        """Phase shift between $E_x$ and $E_y$ electric field components. This is the same as *delay*.
+        r"""Phase shift between $E_x$ and $E_y$ electric field components. This is the same as *delay*.
 
         .. math:: \delta_2 - \delta_1.
 

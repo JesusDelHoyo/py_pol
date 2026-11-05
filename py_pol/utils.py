@@ -923,11 +923,11 @@ def rotation_matrix_Mueller(angle=0):
 
 
 def azimuth_elipt_2_charac_angles(azimuth, ellipticity, out_number=True):
-    """Function that converts azimuth and elipticity to characteristic angles in Jones space.
+    r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
 
-    .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
+    .. math:: cos(2 \\alpha) = cos(2 \\phi) * cos(2 \\chi)
 
-    .. math:: tan(\delta) = \\frac{tan(2 \chi)}{sin(2 \phi)}
+    .. math:: tan(\\delta) = \\frac{tan(2 \\chi)}{sin(2 \\phi)}
 
     TODO: Improve the 2D way of calculating
 
@@ -999,7 +999,7 @@ def azimuth_elipt_2_charac_angles(azimuth, ellipticity, out_number=True):
 
 
 def charac_angles_2_azimuth_elipt(alpha, delta):
-    """Function that converts azimuth and elipticity to characteristic angles in Jones space.
+    r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
 
@@ -1095,7 +1095,7 @@ def charac_angles_2_azimuth_elipt(alpha, delta):
 
 
 def extract_azimuth_elipt(vector, use_nan=True):
-    """Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
+    r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
 
@@ -1141,7 +1141,7 @@ def extract_azimuth_elipt(vector, use_nan=True):
 
 
 def extract_charac_angles(vector, use_nan=True, type='diattenuator'):
-    """Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
+    r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
 

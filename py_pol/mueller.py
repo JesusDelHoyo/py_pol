@@ -721,7 +721,7 @@ class Mueller(Py_pol):
         return new_obj
 
     # @_actualize_
-    def rotate(self, angle=0, keep=False, change_name=change_names):
+    def rotate(self, angle: float = 0, keep: bool = False, change_name: bool = change_names):
         """Rotates a Mueller matrix a certain angle
 
         M_rotated = R(-angle) * self.M * R(angle)
@@ -771,7 +771,7 @@ class Mueller(Py_pol):
                           shape_like=None,
                           shape=None,
                           change_name=change_names):
-        """Calculates the covariance matrix of a Mueller matrix.
+        r"""Calculates the covariance matrix of a Mueller matrix.
 
         References:
             J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 171.
@@ -851,7 +851,7 @@ class Mueller(Py_pol):
                    shape_like=None,
                    shape=None,
                    change_name=change_names):
-        """Calculates the reciprocal of the optical element, so the light tranverses it in the opposite direction. In Mueller formalism, it is calculated as:
+        r"""Calculates the reciprocal of the optical element, so the light tranverses it in the opposite direction. In Mueller formalism, it is calculated as:
 
         .. math:: M^{r}=\left[\begin{array}{cccc}
                     1 & 0 & 0 & 0\\
@@ -1289,7 +1289,7 @@ class Mueller(Py_pol):
 
     # @_actualize_
     def from_Jones(self, J, length=1, shape_like=None, shape=None):
-        """Takes a Jones Matrix and converts into Mueller Matrix
+        r"""Takes a Jones Matrix and converts into Mueller Matrix
 
         .. math:: M(J)=\left[\begin{array}{cccc}
                     1 & 0 & 0 & 1\\
@@ -1359,7 +1359,7 @@ class Mueller(Py_pol):
                         length=1,
                         shape_like=None,
                         shape=None):
-        """Calculates the Mueller matrix from the covariance matrix:
+        r"""Calculates the Mueller matrix from the covariance matrix:
 
         $M_{ij}=Trace\left[\left(\sigma_{i}\otimes\sigma_{j}^{*}\right)H\right]$
 
@@ -1523,7 +1523,7 @@ class Mueller(Py_pol):
                             length=1,
                             shape_like=None,
                             shape=None):
-        """Creates a perfect depolarizer:
+        r"""Creates a perfect depolarizer:
 
         .. math:: M_{p}=\left[\begin{array}{cccc}
             M_{00} & 0 & 0 & 0\\
@@ -1559,7 +1559,7 @@ class Mueller(Py_pol):
                              length=1,
                              shape_like=None,
                              shape=None):
-        """Creates a diagonal depolarizer:
+        r"""Creates a diagonal depolarizer:
 
         .. math:: M_{p}=\left[\begin{array}{cccc}
             M_{00} & 0 & 0 & 0\\
@@ -1720,7 +1720,7 @@ class Mueller(Py_pol):
                             length=1,
                             shape_like=None,
                             shape=None):
-        """Mueller matrices of pure linear homogeneous diattenuators.
+        r"""Mueller matrices of pure linear homogeneous diattenuators.
 
         .. math:: M\left(\theta=0\right)=\frac{1}{2}\left[\begin{array}{cccc}
                             p_{1}^{2}+p_{2}^{2} & p_{1}^{2}-p_{2}^{2} & 0 & 0\\
@@ -2065,7 +2065,7 @@ class Mueller(Py_pol):
                           length=1,
                           shape_like=None,
                           shape=None):
-        """Mueller matrices of ideal quarter-wave retarder.
+        r"""Mueller matrices of ideal quarter-wave retarder.
 
         .. math:: M\left(\theta=0\right)=\left[\begin{array}{cccc}
                         1 & 0 & 0 & 0\\
@@ -2107,7 +2107,7 @@ class Mueller(Py_pol):
                        length=1,
                        shape_like=None,
                        shape=None):
-        """Mueller matrices of ideal half-wave retarders.
+        r"""Mueller matrices of ideal half-wave retarders.
 
         .. math:: M\left(\theta=0\right)=\left[\begin{array}{cccc}
                         1 & 0 & 0 & 0\\
@@ -2254,7 +2254,7 @@ class Mueller(Py_pol):
                         shape=None,
                         force_limits=False,
                         R=None):
-        """Mueller matrix of homogeneous linear retarders.
+        r"""Mueller matrix of homogeneous linear retarders.
 
         .. math:: M\left(\theta=0\right)=\left[\begin{array}{cccc}
                             1 & 0 & 0 & 0\\
@@ -2490,7 +2490,7 @@ class Mueller(Py_pol):
                                      shape_like=None,
                                      shape=None,
                                      R=None):
-        """Creates the Mueller matrices of linear diattenuator retarders with the same eigenstates for diattenuation and retardance.
+        r"""Creates the Mueller matrices of linear diattenuator retarders with the same eigenstates for diattenuation and retardance.
 
         .. math:: M\left(\theta=0\right)=\frac{1}{2}\left[\begin{array}{cccc}
             p_{1}^{2}+p_{2}^{2} & p_{1}^{2}-p_{2}^{2} & 0 & 0\\
@@ -6255,7 +6255,7 @@ class Check_Mueller(object):
                     shape=None,
                     verbose=False,
                     draw=False):
-        """A Mueller matrix must fulfill several conditions in order to be physically realizable:
+        r"""A Mueller matrix must fulfill several conditions in order to be physically realizable:
 
         1. $M_{ij}\in\mathbb{R}$ for i, j = 0, 1, 2 and 3.
         2a. $M_{00} \geq 0$.
