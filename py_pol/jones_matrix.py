@@ -560,7 +560,7 @@ class Jones_matrix(Py_pol):
                    shape_like=None,
                    shape=None,
                    change_name=change_names):
-        """Calculates the reciprocal of the optical element, so the light tranverses it in the opposite direction. It is calculated as:
+        r"""Calculates the reciprocal of the optical element, so the light tranverses it in the opposite direction. It is calculated as:
 
         .. math:: J^{r}=\left[\begin{array}{cc}
                     1 & 0\\
@@ -1068,7 +1068,7 @@ class Jones_matrix(Py_pol):
 
     # @_actualize_
     def from_Mueller(self, M, length=1, shape_like=None, shape=None):
-        """Converts a pure Mueller matrix into Jones matrix object. Elements of Mueller object which are not pure are converted into NaN values. The values are found inverting the equation:
+        r"""Converts a pure Mueller matrix into Jones matrix object. Elements of Mueller object which are not pure are converted into NaN values. The values are found inverting the equation:
 
         .. math:: M(J)=\left[\begin{array}{cccc}
                     1 & 0 & 0 & 1\\
@@ -1274,7 +1274,7 @@ class Jones_matrix(Py_pol):
                             length=1,
                             shape_like=None,
                             shape=None):
-        """Creates a real polarizer with perpendicular axes:
+        r"""Creates a real polarizer with perpendicular axes:
 
         .. math:: J\left(\theta=0\right)=\left[\begin{array}{cc}
                     p_{1} & 0\\
@@ -1532,7 +1532,7 @@ class Jones_matrix(Py_pol):
                           length=1,
                           shape_like=None,
                           shape=None):
-        """Jones matrix of an ideal quarter-waveplate :math:`\lambda/4`.
+        r"""Jones matrix of an ideal quarter-waveplate :math:`\lambda/4`.
 
         Parameters:
             azimuth (float or numpy.ndarray): rotation angle of the fast state axis. Default: 0.
@@ -1559,7 +1559,7 @@ class Jones_matrix(Py_pol):
                        length=1,
                        shape_like=None,
                        shape=None):
-        """Jones matrix of an ideal half-waveplate :math:`\lambda/2`.
+        r"""Jones matrix of an ideal half-waveplate :math:`\lambda/2`.
 
         Parameters:
             azimuth (float or numpy.ndarray): Rotation angle of the fast state axis. Default: 0.
@@ -1823,7 +1823,7 @@ class Jones_matrix(Py_pol):
                                      shape_like=None,
                                      shape=None,
                                      R=None):
-        """Creates a linear diattenuator retarder with the same
+        r"""Creates a linear diattenuator retarder with the same
         axes for diattenuation and retardance. At 0 degrees, the matrix is of
         the form:
 
@@ -3259,8 +3259,7 @@ class Checks_Jones_Matrix(object):
                     shape=None,
                     verbose=False,
                     draw=False):
-        """
-        Determines if matrix is an homogeneous retarder. The condition is that the Jones matrix must be unitary ($$J^{\dagger}=J^{-1}$$).
+        r"""Determines if matrix is an homogeneous retarder. The condition is that the Jones matrix must be unitary ($$J^{\dagger}=J^{-1}$$).
 
         References:
             "Polarized light and the Mueller Matrix approach", J. J. Gil, pp 123.
@@ -3310,8 +3309,7 @@ class Checks_Jones_Matrix(object):
                         shape=None,
                         verbose=False,
                         draw=False):
-        """
-        Determines if matrix is an homogeneous diattenuator. The condition is that the Jones matrix must be hermitian ($$J^{\dagger}=J$$).
+        r"""Determines if matrix is an homogeneous diattenuator. The condition is that the Jones matrix must be hermitian ($$J^{\dagger}=J$$).
 
         References:
             "Polarized light and the Mueller Matrix approach", J. J. Gil, pp 123.
@@ -3440,8 +3438,7 @@ class Checks_Jones_Matrix(object):
                                shape=None,
                                verbose=False,
                                draw=False):
-        """
-        Determines if the object matrix is conjugate symmetric (i.e. $$J = J^{\dagger}$$).
+        r"""Determines if the object matrix is conjugate symmetric (i.e. $$J = J^{\dagger}$$).
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.

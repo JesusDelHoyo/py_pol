@@ -5,5 +5,7 @@
             "envManager": "ms-python.python:pipenv",
             "packageManager": "ms-python.python:pip"
         }
-    ]
+    ],
+    "python.analysis.supportDocstringTemplate": false,
+    "autoDocstring.docstringFormat": "google"
 }

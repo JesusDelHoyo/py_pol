@@ -10,6 +10,8 @@
 
 import multiprocessing
 import time
+from copy import deepcopy
+from typing import Any, Callable, Dict, Iterable, List, Tuple, Type, Union
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -44,11 +46,269 @@ Nsolids = np.array([4, 6, 8, 12, 20])
 solids = {4: tetrahedron, 6: octahedron, 8: cube, 12: icosahedron, 20: dodecahedron}
 
 
-def prepare_variables(vars,
-                      expand=[False],
-                      length=1,
-                      obj=None,
-                      give_shape=False):
+def vectorize(x: Any) -> Any:
+    """Function to make x a np.array if it is not.
+
+    Args:
+        x (np.ndarray, int, float or bool): Input.
+
+    Returns:
+        x (np.ndarray): Result.
+    """
+    if isinstance(x, (int, float, bool)):
+        x = np.array([x])
+    return x
+
+
+def devectorize(x: np.ndarray) -> Union[np.ndarray, np.generic]:
+    """Function to make a number a np.ndarray if it only has 1 element
+
+    Args:
+        x (np.ndarray): Input.
+
+    Returns:
+        x (np.ndarray, int, float or bool): Result.
+    """
+    if x.size == 1:
+        return x[0]
+    else:
+        return x
+
+
+def PSG_angles_2_states(
+        phi_P: Union[float, np.ndarray],
+        phi_Q: Union[float, np.ndarray],
+        output: str = 'azimuth') -> Any:
+    """Calculates the output state from the PSG (with normalized intensity) based on the polarizer and retarder angles.
+The output can be given in azimuth and ellipticity (default), characteristic angles alpha and delay (Moreno's paper), or as a Stokes object or Jones_vector.
+    
+    Args:
+        phi_P (_type_): _description_
+        phi_Q (_type_): _description_
+        output (str, optional): _description_. Defaults to 'azimuth'.
+
+    Returns:
+        _type_: _description_
+    """
+    
+    phi_P = vectorize(phi_P)
+    phi_Q = vectorize(phi_Q)
+    # Si son numeros, hacer arrays los ángulos
+    phi_Q = np.array(phi_Q % np.pi)
+    phi_P = np.array(phi_P % np.pi)
+    phi_dif = phi_Q - phi_P
+    # Calcular el octante en que se encuentran los ángulos
+    Odif = which_quad(phi_dif, octant=True)
+    Sdif = np.sign(Odif)
+    Odif = np.abs(Odif)
+    Oq = which_quad(phi_Q, octant=True)
+    Op = which_quad(phi_P, octant=True)
+
+    # Primero la elipticidad que es mas facil
+    el = deepcopy(phi_dif)
+    cond = (Odif > 1.5) * (Odif < 4)
+    el[cond] = Sdif[cond] * 90 * degrees - phi_dif[cond]
+    cond = Odif >= 4
+    el[cond] = phi_dif[cond] - Sdif[cond] * 180 * degrees
+    # Ahora el azimut. Este depende del azimuth del polarizador
+    az = deepcopy(phi_Q)
+    cond = (Odif > 1.5) * (Odif < 3.5)
+    az[cond] = az[cond] + 90 * degrees
+    az = az % np.pi
+    # Transformar a alpha y delay si hace falta
+    S = None
+    
+    if output.lower() == "stokes":
+        from .stokes import Stokes
+        S = Stokes().general_azimuth_ellipticity(intensity=1, azimuth=az, ellipticity=el)
+    elif output.lower() in ("jones", "jones_vector", "jones vector"):
+        from .jones_vector import Jones_vector
+        S = Jones_vector().general_azimuth_ellipticity(intensity=1, azimuth=az, ellipticity=el)
+    elif output.lower() != 'azimuth':
+        az, el = azimuth_elipt_2_charac_angles(az, el)
+    # Return
+    az = devectorize(az)
+    el = devectorize(el)
+    if S is None:
+        return az, el
+    else:
+        return S
+
+
+def PSG_states_2_angles(
+        azimuth: Union[float, np.ndarray, None] = None,
+        ellipticity: Union[float, np.ndarray, None] = None,
+        S: Any = None,
+        alpha: Union[float, np.ndarray, None] = None,
+        delay: Union[float, np.ndarray, None] = None) -> Tuple[
+            Union[float, np.ndarray], Union[float, np.ndarray]]:
+    """Convert states into rotation angles for the PSG elements. Only requires providing a pair of values: azimuth and ellipticity, or alpha and delay (characteristic angles, Moreno's paper).
+    When both combinations are provided, the characteristic angles take precedence.
+
+    Args:
+        azimuth (_type_, optional): _description_. Defaults to None.
+        ellipticity (_type_, optional): _description_. Defaults to None.
+        S (_type_, optional): _description_. Defaults to None.
+        alpha (_type_, optional): _description_. Defaults to None.
+        delay (_type_, optional): _description_. Defaults to None.
+
+    Returns:
+        _type_: _description_
+    """
+    # Obtener valor del estado
+    if S is not None:
+        azimuth, ellipticity = S.parameters.azimuth_ellipticity(verbose=False, out_number=True, use_nan=False)
+    # Transformar si es necesario
+    if alpha is not None and delay is not None:
+        azimuth, ellipticity = charac_angles_2_azimuth_elipt(alpha, delay)
+    # Hacer el cáclculo
+    angle_R = azimuth
+    angle_P = (azimuth - ellipticity) % np.pi
+    # Return
+    return angle_P, angle_R
+
+
+def PSA_angles_2_states(
+        phi_P: Union[float, np.ndarray],
+        phi_Q: Union[float, np.ndarray],
+        output: str = 'azimuth') -> Any:
+    """Function that calculates the maximum transmittance state of the state analyzer (with normalized intensity) based on the polarizer and retarder angles.
+    The output can be given in azimuth and ellipticity (default), characteristic angles alpha and delay (Moreno's paper), or as a Stokes object or Jones_vector.
+    
+
+    Args:
+        phi_P (_type_): _description_
+        phi_Q (_type_): _description_
+        output (str, optional): _description_. Defaults to 'azimuth'.
+
+    Returns:
+        _type_: _description_
+    """
+    
+    phi_P = vectorize(phi_P)
+    phi_Q = vectorize(phi_Q)
+    # Si son numeros, hacer arrays los ángulos
+    phi_Q = np.array(phi_Q % np.pi)
+    phi_P = np.array(phi_P % np.pi)
+    phi_dif = phi_P - phi_Q
+    # Calcular el octante en que se encuentran los ángulos
+    Odif = which_quad(phi_dif, octant=True)
+    Sdif = np.sign(Odif)
+    Odif = np.abs(Odif)
+    Oq = which_quad(phi_Q, octant=True)
+    Op = which_quad(phi_P, octant=True)
+
+    # Primero la elipticidad que es mas facil
+    el = deepcopy(phi_dif)
+    cond = (Odif > 1.5) * (Odif < 4)
+    el[cond] = Sdif[cond] * 90 * degrees - phi_dif[cond]
+    cond = Odif >= 4
+    el[cond] = phi_dif[cond] - Sdif[cond] * 180 * degrees
+    # Ahora el azimut. Este depende del azimuth del polarizador
+    az = deepcopy(phi_Q)
+    cond = (Odif > 1.5) * (Odif < 3.5)
+    az[cond] = az[cond] + 90 * degrees
+    az = az % np.pi
+    # Transformar a alpha y delay si hace falta
+    S = None
+    if output.lower() == "stokes":
+        from .stokes import Stokes
+        S = Stokes().general_azimuth_ellipticity(intensity=1, azimuth=az, ellipticity=el)
+    elif output.lower() in ("jones", "jones_vector", "jones vector"):
+        from .jones_vector import Jones_vector
+        S = Jones_vector().general_azimuth_ellipticity(intensity=1, azimuth=az, ellipticity=el)
+    elif output.lower() != 'azimuth':
+        az, el = azimuth_elipt_2_charac_angles(az, el)
+    # Return
+    az = devectorize(az)
+    el = devectorize(el)
+    if S is None:
+        return az, el
+    else:
+        return S
+
+
+def PSA_states_2_angles(
+        azimuth: Union[float, np.ndarray, None] = None,
+        ellipticity: Union[float, np.ndarray, None] = None,
+        alpha: Union[float, np.ndarray, None] = None,
+        S: Any = None,
+        delay: Union[float, np.ndarray, None] = None) -> Tuple[
+            Union[float, np.ndarray], Union[float, np.ndarray]]:
+    """Function to convert states into rotation angles for the state analyzer elements. 
+        Only requires providing a pair of values: azimuth and ellipticity, or alpha and delay (characteristic angles, Moreno's paper).
+        When both combinations are provided, the characteristic angles take precedence.
+        
+
+    Args:
+        azimuth (_type_, optional): _description_. Defaults to None.
+        ellipticity (_type_, optional): _description_. Defaults to None.
+        alpha (_type_, optional): _description_. Defaults to None.
+        S (_type_, optional): _description_. Defaults to None.
+        delay (_type_, optional): _description_. Defaults to None.
+
+    Returns:
+        _type_: _description_
+    """
+    # Obtener valor del estado
+    if S is not None:
+        azimuth, ellipticity = S.parameters.azimuth_ellipticity(verbose=False, out_number=True, use_nan=False)
+    # Transformar si es necesario
+    if alpha is not None and delay is not None:
+        azimuth, ellipticity = charac_angles_2_azimuth_elipt(alpha, delay)
+    # Hacer el cáclculo
+    angle_R = azimuth
+    angle_P = (azimuth + ellipticity) % np.pi
+    # Return
+    return angle_P, angle_R
+
+
+def states_2_angles(S_PSG: Any, S_PSA: Any) -> np.ndarray:
+    """Function to calculate the angles of elements of PSG and PSA from their states
+
+    Args:
+        S_PSG (Stokes): States of the PSG.
+        S_PSA (Stokes): States of the PSA.
+
+    Returns:
+        np.ndarray: Nx4 array of angles.
+    """    
+    # Array of angles
+    az, el = S_PSG.parameters.azimuth_ellipticity(use_nan=False)
+    angles_P1, angles_Q1 = PSG_states_2_angles(azimuth=az, ellipticity=el)
+    az, el = S_PSA.parameters.azimuth_ellipticity(use_nan=False)
+    angles_P2, angles_Q2 = PSA_states_2_angles(azimuth=az, ellipticity=el)
+
+    angles_P1 = angles_P1.flatten()
+    angles_Q1 = angles_Q1.flatten()
+    angles_P2 = angles_P2.flatten()
+    angles_Q2 = angles_Q2.flatten()
+
+    
+    # Multiplexate
+    Ng, Na = S_PSG.size, S_PSA.size
+    N = Ng * Na
+    angles_P1_def = np.zeros(N)
+    angles_Q1_def = np.zeros(N)
+    angles_Q2_def = np.zeros(N)
+    angles_P2_def = np.zeros(N)
+    for indG in range(Ng):
+        for indA in range(Na):
+            ind = indG * Na + indA
+            angles_P1_def[ind] = angles_P1[indG]
+            angles_Q1_def[ind] = angles_Q1[indG]
+            angles_Q2_def[ind] = angles_Q2[indA]
+            angles_P2_def[ind] = angles_P2[indA]
+    # Combine
+    angles = np.array([angles_P1_def, angles_Q1_def, angles_Q2_def, angles_P2_def]).T
+    return angles
+
+
+def prepare_variables(vars: List[Any],
+                      expand: Union[bool, List[bool]] = [False],
+                      length: int = 1,
+                      obj: Any = None,
+                      give_shape: bool = False) -> Any:
     """Function that forces all variables of creation methods to be arrays, checks if all variables are a number or arrays of the same size, and expands the required variables if neccessary. If an object is introduced, it also checks that the length of the variables corresponds to the required lengtth for the object.
 
     Parameters:
@@ -151,7 +411,9 @@ def prepare_variables(vars,
             return vars, obj
 
 
-def expand_objects(lista, length=1, copy=False):
+def expand_objects(lista: List[Any],
+                   length: int = 1,
+                   copy: bool = False) -> list:
     """Expand a list of objects.
 
     Parameters:
@@ -215,7 +477,11 @@ def expand_objects(lista, length=1, copy=False):
     return new_list
 
 
-def reshape(vars, shape_like=None, shape_fun=None, shape=None, obj=None):
+def reshape(vars: List[Any],
+            shape_like: Any = None,
+            shape_fun: Any = None,
+            shape: Any = None,
+            obj: Any = None) -> Any:
     """Reshapes an array of parameters to have the desired shape.
 
     Parameters:
@@ -246,7 +512,11 @@ def reshape(vars, shape_like=None, shape_fun=None, shape=None, obj=None):
         return vars
 
 
-def select_shape(obj=None, shape_var=None, shape_fun=None, shape_like=None):
+def select_shape(obj: Any = None,
+                 shape_var: Any = None,
+                 shape_fun: Any = None,
+                 shape_like: Any = None) -> Tuple[
+                     Union[np.ndarray, None], int]:
     """Selects which shape to save.
 
     Parameters:
@@ -316,7 +586,7 @@ def select_shape(obj=None, shape_var=None, shape_fun=None, shape_like=None):
     return shape, ndim
 
 
-def multitake(arr, indices, axes):
+def multitake(arr: Any, indices: Any, axes: Any) -> np.ndarray:
     """Function that implements the numpy.take function in multiple axes.
 
     Parameters:
@@ -342,8 +612,17 @@ def multitake(arr, indices, axes):
     return arr
 
 
-def merge_indices(ind1, ind2, axis):
-    """Merges two sets of indices with poritions given by axis."""
+def merge_indices(ind1: Any, ind2: Any, axis: Any) -> np.ndarray:
+    """Merges two sets of indices with poritions given by axis.
+
+    Args:
+        ind1 (Any): _description_
+        ind2 (Any): _description_
+        axis (Any): _description_
+
+    Returns:
+        np.ndarray: _description_
+    """
     # Make all arrays
     ind1, ind2, axis = (np.array(ind1), np.array(ind2), np.array(axis))
     # print(ind1, ind2, axis)
@@ -361,7 +640,7 @@ def merge_indices(ind1, ind2, axis):
     return ind1
 
 
-def combine_indices(list_ind):
+def combine_indices(list_ind: List[np.ndarray]) -> List[List[Any]]:
     """Combines the information given by np.unravel_index."""
     N_elem = len(list_ind)
     N_ind = list_ind[0].size
@@ -375,16 +654,16 @@ def combine_indices(list_ind):
 
 
 def PrintParam(
-        param,
-        verbose=True,
-        draw=True,
-        statistics=True,
-        shape=None,
-        kind='jones',
+        param: Any,
+        verbose: bool = True,
+        draw: bool = True,
+        statistics: bool = True,
+        shape: Any = None,
+        kind: str = 'jones',
         # shape_like=None,
         # shape_obj=None,
-        title='',
-        heading=''):
+        title: Any = '',
+        heading: str = '') -> None:
     """Function to print the information during the calculation of some parameters.
 
     Parameters:
@@ -607,7 +886,7 @@ def PrintParam(
     return None
 
 
-def take_shape(objs):
+def take_shape(objs: Any) -> Any:
     """Calculates the shape with higher dimensionality."""
     if isinstance(objs, (list, tuple)):
         l = 0
@@ -629,7 +908,9 @@ def take_shape(objs):
     return shape
 
 
-def kron_axis(a, b, axis=None):
+def kron_axis(a: np.ndarray,
+              b: np.ndarray,
+              axis: Union[int, None] = None) -> np.ndarray:
     """Function that implements the kronecker product along a given axis.
 
     Parameters:
@@ -661,16 +942,17 @@ def kron_axis(a, b, axis=None):
             type(axis)))
 
 
-def prepare_variables_blocks(M00=None,
-                             Dv=None,
-                             Pv=None,
-                             m=None,
-                             extend=[False, False, False, False],
-                             multiply_by_M00=False,
-                             length=1,
-                             obj=None,
-                             other_shape=None,
-                             give_shape=False):
+def prepare_variables_blocks(
+        M00: Any = None,
+        Dv: Any = None,
+        Pv: Any = None,
+        m: Any = None,
+        extend: List[bool] = [False, False, False, False],
+        multiply_by_M00: bool = False,
+        length: int = 1,
+        obj: Any = None,
+        other_shape: Any = None,
+        give_shape: bool = False) -> List[Any]:
     """Function that forces Mueller matrix block variables to be arrays of the desired size, checks they are compatible between them, and expands the required variables. If an object is introduced, it also checks that the length of the variables corresponds to the required lengtth for the object.
 
     Parameters:
@@ -822,7 +1104,7 @@ def prepare_variables_blocks(M00=None,
     return ret
 
 
-def NumberOfSubplots(n):
+def NumberOfSubplots(n: int) -> Tuple[int, int]:
     """Auxiliar function to calculate the number of desired subplots."""
     if n == 1:
         f, c = (1, 1)
@@ -845,7 +1127,7 @@ def NumberOfSubplots(n):
     return f, c
 
 
-def PrintMatrices(list, Nspaces=3):
+def PrintMatrices(list: List[np.ndarray], Nspaces: int = 3) -> str:
     """Creates the print string of a list of matrices to be printed in a line.
 
     Parameters:
@@ -884,7 +1166,8 @@ def PrintMatrices(list, Nspaces=3):
     return str
 
 
-def rotation_matrix_Jones(angle, length=1):
+def rotation_matrix_Jones(angle: Union[float, np.ndarray],
+                          length: int = 1) -> np.ndarray:
     """Creates an array of Jones 2x2 rotation matrices.
 
     Parameters:
@@ -899,7 +1182,8 @@ def rotation_matrix_Jones(angle, length=1):
     return M
 
 
-def rotation_matrix_Mueller(angle=0):
+def rotation_matrix_Mueller(
+        angle: Union[float, np.ndarray] = 0) -> np.ndarray:
     """Mueller 4x4 matrix for rotation
 
     References:
@@ -922,7 +1206,11 @@ def rotation_matrix_Mueller(angle=0):
     return M
 
 
-def azimuth_elipt_2_charac_angles(azimuth, ellipticity, out_number=True):
+def azimuth_elipt_2_charac_angles(
+        azimuth: Union[float, np.ndarray],
+        ellipticity: Union[float, np.ndarray],
+        out_number: bool = True) -> Tuple[Union[float, np.ndarray],
+                                          Union[float, np.ndarray]]:
     r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
 
     .. math:: cos(2 \\alpha) = cos(2 \\phi) * cos(2 \\chi)
@@ -998,7 +1286,9 @@ def azimuth_elipt_2_charac_angles(azimuth, ellipticity, out_number=True):
     return alpha, delta
 
 
-def charac_angles_2_azimuth_elipt(alpha, delta):
+def charac_angles_2_azimuth_elipt(
+        alpha: Union[float, np.ndarray],
+        delta: Union[float, np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
     r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
@@ -1094,7 +1384,9 @@ def charac_angles_2_azimuth_elipt(alpha, delta):
     return azimuth, ellipticity
 
 
-def extract_azimuth_elipt(vector, use_nan=True):
+def extract_azimuth_elipt(
+        vector: np.ndarray,
+        use_nan: bool = True) -> Tuple[np.ndarray, np.ndarray]:
     r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
@@ -1140,7 +1432,10 @@ def extract_azimuth_elipt(vector, use_nan=True):
     return azimuth, ellipticity
 
 
-def extract_charac_angles(vector, use_nan=True, type='diattenuator'):
+def extract_charac_angles(
+        vector: np.ndarray,
+        use_nan: bool = True,
+        type: str = 'diattenuator') -> Tuple[np.ndarray, np.ndarray]:
     r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
 
     .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
@@ -1165,7 +1460,8 @@ def extract_charac_angles(vector, use_nan=True, type='diattenuator'):
     return alpha, delay
 
 
-def which_quad(angle, octant=True):
+def which_quad(angle: Union[float, np.ndarray],
+               octant: bool = True) -> np.ndarray:
     """Auxiliary function to calculate which quadrant or octant angle belongs to.
     Half angles means that it is exactly between two quarants.
 
@@ -1214,7 +1510,10 @@ def which_quad(angle, octant=True):
     return q
 
 
-def put_in_limits(x, typev, out_number=True):
+def put_in_limits(
+        x: Union[float, np.ndarray],
+        typev: str,
+        out_number: bool = True) -> Union[float, np.ndarray]:
     """When dealing with polarization elipse coordinates, make sure that they
     are in the valid limits, which are set in the declaration of this class.
 
@@ -1271,10 +1570,11 @@ def put_in_limits(x, typev, out_number=True):
     return x
 
 
-def execute_multiprocessing(__function_process__,
-                            dict_parameters,
-                            num_processors,
-                            verbose=False):
+def execute_multiprocessing(
+                            __function_process__: Callable[[Dict[Any, Any]], Any],
+                            dict_parameters: Iterable[Dict[Any, Any]],
+                            num_processors: int,
+                            verbose: bool = False) -> Tuple[List[Any], float]:
     """Executes multiprocessing reading a dictionary.
 
     Parameters:
@@ -1327,7 +1627,8 @@ def execute_multiprocessing(__function_process__,
     return data_pool, t2 - t1
 
 
-def divide_in_blocks(M):
+def divide_in_blocks(M: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
+                                             np.ndarray, np.ndarray]:
     """Function that creates a mueller matrix from their block components.
 
     References: J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
@@ -1350,7 +1651,8 @@ def divide_in_blocks(M):
     return Dv, Pv, m, m00
 
 
-def list_of_objects_depercated(size, type_object):
+def list_of_objects_depercated(
+        size: Any, type_object: Type[Any]) -> List[Any]:
     """Creates a list of objects."""
     try:
         N = len(size)
@@ -1390,7 +1692,7 @@ def list_of_objects_depercated(size, type_object):
     return dim0
 
 
-def inv_pypol(M):
+def inv_pypol(M: np.ndarray) -> np.ndarray:
     """Calculates the inverse matrix of the matrix of a py_pol object.
 
     Parameters:
@@ -1405,7 +1707,11 @@ def inv_pypol(M):
     return M
 
 
-def obj_error(sol, test, shape=None, shape_like=None, out_number=None):
+def obj_error(sol: Any,
+              test: Any,
+              shape: Any = None,
+              shape_like: Any = None,
+              out_number: Any = None) -> Any:
     """Calculates the difference between two abjects and calculates the error as the norm."""
     # Check that both of them are of the same type
     if sol._type != test._type:
@@ -1437,7 +1743,7 @@ def obj_error(sol, test, shape=None, shape_like=None, out_number=None):
     return norm
 
 
-def matmul_pypol(M1, M2):
+def matmul_pypol(M1: np.ndarray, M2: np.ndarray) -> np.ndarray:
     """Calculates the multiplication of two matrices from pypol objects.
 
     Parameters:
@@ -1456,7 +1762,7 @@ def matmul_pypol(M1, M2):
     return M
 
 
-def list_of_objects(size, type_object):
+def list_of_objects(size: Any, type_object: Type[Any]) -> List[Any]:
     """Creates a list of objects."""
     if isinstance(size, (int, float)):
         size = [size]
@@ -1471,7 +1777,7 @@ def list_of_objects(size, type_object):
     return list
 
 
-def _pickle_method(method):
+def _pickle_method(method: Any) -> Tuple[str, Any, type]:
     """
     function for multiprocessing in class
     """
@@ -1485,7 +1791,7 @@ def _pickle_method(method):
     return _unpickle_method, (func_name, obj, cls)
 
 
-def _unpickle_method(func_name, obj, cls):
+def _unpickle_method(func_name: str, obj: Any, cls: type) -> Any:
     """
     function for multiprocessing in class
     """
@@ -1499,7 +1805,7 @@ def _unpickle_method(func_name, obj, cls):
     return func.__get__(obj, cls)
 
 
-def iscolumn(v):
+def iscolumn(v: np.ndarray) -> bool:
     """Checks if the array v is a column array or not.
 
     Parameters:
@@ -1516,7 +1822,7 @@ def iscolumn(v):
     return cond
 
 
-def isrow(v):
+def isrow(v: np.ndarray) -> bool:
     """Checks if the array v is a row array or not.
 
     Parameters:
@@ -1535,7 +1841,7 @@ def isrow(v):
     return cond
 
 
-def delta_kron(a, b):
+def delta_kron(a: int, b: int) -> int:
     """Computes the Kronecker delta.
 
     Parameters:
@@ -1551,7 +1857,10 @@ def delta_kron(a, b):
     return d
 
 
-def order_eig(val, vect, kind='normal'):
+def order_eig(
+        val: np.ndarray,
+        vect: np.ndarray,
+        kind: str = 'normal') -> Tuple[np.ndarray, np.ndarray]:
     """Function that orders the eigenvalues from max to min, and then orders
     the eigenvectors following the same order.
 
@@ -1621,7 +1930,7 @@ def order_eig(val, vect, kind='normal'):
     return val, vect
 
 
-def check_eig(q, m, M):
+def check_eig(q: np.ndarray, m: np.ndarray, M: np.ndarray) -> None:
     """Function that checks the eigenvalues and eigenvectors."""
     dif = np.zeros(len(q))
     for ind, qi in enumerate(q):
@@ -1658,7 +1967,8 @@ def check_eig(q, m, M):
 #         return ([])
 
 
-def distance(x1, x2):
+def distance(x1: np.ndarray,
+             x2: np.ndarray) -> Union[float, np.ndarray]:
     """
     Compute distance between two vectors.
 
@@ -1680,7 +1990,8 @@ def distance(x1, x2):
     return sp.sqrt(dist2)
 
 
-def nearest(vector, number):
+def nearest(vector: np.ndarray,
+            number: float) -> Tuple[int, float, float]:
     """Computes the nearest element in vector to number.
 
         Parameters:
@@ -1698,7 +2009,9 @@ def nearest(vector, number):
     return indexes, values, distances
 
 
-def nearest2(vector, numbers):
+def nearest2(vector: np.ndarray,
+             numbers: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
+                                           np.ndarray]:
     """Computes the nearest element in vector to numbers.
 
         Parameters:
@@ -1717,7 +2030,7 @@ def nearest2(vector, numbers):
     return indexes, values, distances
 
 
-def repair_name(name_initial):
+def repair_name(name_initial: str) -> str:
     """
     Repairs name when several angles are included.
 
@@ -1756,7 +2069,9 @@ def repair_name(name_initial):
     return name_final
 
 
-def comparison(proposal, solution, maximum_diff=tol_default):
+def comparison(proposal: np.ndarray,
+               solution: np.ndarray,
+               maximum_diff: float = tol_default) -> np.bool_:
     """This functions is mainly for testing. It compares compares proposal to solution.
 
     Parameters:
@@ -1777,7 +2092,7 @@ def comparison(proposal, solution, maximum_diff=tol_default):
     return comparison1 or comparison2
 
 
-def params_to_list(J, verbose=False):
+def params_to_list(J: Any, verbose: bool = False) -> Any:
     """Makes a list from data provided at parameters.dict_params
 
         Parameters:
@@ -1857,7 +2172,9 @@ def params_to_list(J, verbose=False):
 #     return error
 
 
-def fit_distribution(param, dist, irrelevant=0):
+def fit_distribution(param: np.ndarray,
+                     dist: np.ndarray,
+                     irrelevant: int = 0) -> np.ndarray:
     s = dist.shape
     Th0, X = np.meshgrid(param[:s[1]], np.arange(s[0]))
     W, _ = np.meshgrid(param[s[1]:2 * s[1]], np.arange(s[0]))
@@ -1868,17 +2185,19 @@ def fit_distribution(param, dist, irrelevant=0):
     return error
 
 
-def fit_cos(par, x, y):
+def fit_cos(par: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Function to fit a cos function using the least_squares function from scipy.optimize."""
     c = par[0] * np.cos(par[1] + x * par[2])
     return y - c
 
 
-def fit_sine(t, data, has_draw=True):
+def fit_sine(t: np.ndarray,
+             data: np.ndarray,
+             has_draw: bool = True) -> Tuple[float, float, float, float]:
     """fit a sine function
     """
 
-    def optimize_func(x):
+    def optimize_func(x: np.ndarray) -> np.ndarray:
         return x[0] * np.sin(x[1] * t + x[2]) + x[3] - data
 
     guess_mean = np.mean(data)
@@ -1912,7 +2231,8 @@ def fit_sine(t, data, has_draw=True):
     return est_amp, est_freq, est_phase, est_mean
 
 
-def fill_sphere_fibonacci(num_samples=4):
+def fill_sphere_fibonacci(
+        num_samples: int = 4) -> Tuple[np.ndarray, np.ndarray]:
     """Generate a quasi - uniform distribution around the poincare sphere.
 
     Arguments:
@@ -1937,7 +2257,14 @@ def fill_sphere_fibonacci(num_samples=4):
     return az, el
 
 
-def obj_2_xyz(S, Ninterp=1, DAinterp=None, in_degrees=False, param=None, interp_to_surf=False, depol=False):
+def obj_2_xyz(
+        S: Any,
+        Ninterp: int = 1,
+        DAinterp: Union[float, None] = None,
+        in_degrees: bool = False,
+        param: Union[np.ndarray, None] = None,
+        interp_to_surf: bool = False,
+        depol: bool = False) -> List[Union[np.ndarray, None]]:
     """Function to calculate the x, y and z coordinates of the Poincare sphere.
 
     Args:
@@ -2013,7 +2340,11 @@ def obj_2_xyz(S, Ninterp=1, DAinterp=None, in_degrees=False, param=None, interp_
     return ret
 
 
-def azel_2_xyz(az, el, pol=1):
+def azel_2_xyz(
+        az: np.ndarray,
+        el: np.ndarray,
+        pol: Union[float, np.ndarray] = 1) -> Tuple[np.ndarray, np.ndarray,
+                                                   np.ndarray]:
     """Transforms azimuth and ellipticity angle to x, y and z coordinates of the Poincare sphere.
 
     Args:
