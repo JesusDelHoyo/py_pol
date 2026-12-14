@@ -2,6 +2,22 @@
 History
 =======
 
+2.0.0
+-----------------------
+Bugfixes:
+
+* Bugfix concatenate: the change_name argument now renames the object.
+* Bugfix of version number and license (MIT) in several files.
+* Fix of copy-paste errors in the documentation of methods common to all classes.
+* Fix of installation instructions.
+
+Updates to modern standards (Python, packaging, Read the Docs):
+
+* Removed upper limit of the Python version (Python 3 only).
+* Added Read the Docs configuration file.
+* Updated packaging and development configuration files.
+* Removed obsolete files and documentation notes.
+
 1.3.1
 -----------------------
 * Bugfix diattenuator_retarder_general.

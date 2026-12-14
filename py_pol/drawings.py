@@ -4,7 +4,7 @@
 # ------------------------------------
 # Authors:    Jesus del Hoyo and Luis Miguel Sanchez Brea
 # Date:       2019/02/03 (version 1.0)
-# License:    GPL
+# License:    MIT
 # ------------------------------------
 """ functions for drawing """
 

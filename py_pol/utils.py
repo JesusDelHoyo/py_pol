@@ -4,7 +4,7 @@
 # ------------------------------------
 # Authors:    Luis Miguel Sanchez Brea and Jesus del Hoyo
 # Date:       2019/01/09 (version 1.0)
-# License:    GPL
+# License:    MIT
 # ------------------------------------
 """ Common functions to classes """
 

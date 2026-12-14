@@ -4,7 +4,7 @@
 # ------------------------------------
 # Authors:    Luis Miguel Sanchez Brea and Jesus del Hoyo
 # Date:       2019/01/09 (version 1.0)
-# License:    GPL
+# License:    MIT
 # -------------------------------------
 """
 Jones_matrix objects describe optical polarization elements in the Jones formalism.
@@ -23,16 +23,15 @@ Jones_matrix objects describe optical polarization elements in the Jones formali
 
 
 **Parent methods**
-    * **clear**:  Removes data and name form Jones vector.
-    * **copy**:  Creates a copy of the Jones_vector object.
-    * **stretch**:  Stretches a Jones vector of size 1.
+    * **copy**:  Creates a copy of the object.
+    * **stretch**:  Stretches an object of size 1.
     * **shape_like**:  Takes the shape of another object to use as its own.
     * **reshape**: Changes the shape of the object.
     * **flatten**:  Transforms N-D objects into 1-D objects (0-D if only 1 element).
     * **flip**: Flips the object along some dimensions.
     * **get_list**: Creates a list with single elements.
     * **from_list**: Creates the object from a list of single elements.
-    * **concatenate**: Canocatenates several objects into a single one.
+    * **concatenate**: Concatenates several objects into a single one.
     * **draw**: Draws the components of the object.
     * **clear**: Clears the information of the object.
 

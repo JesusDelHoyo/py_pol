@@ -22,29 +22,23 @@ you through the process.
 .. _pip: https://pip.pypa.io
 .. _Python installation guide: http://docs.python-guide.org/en/master/starting/installation/
 
-**Note:** If py_pol is installed using Python 3.9+, pip may encounter an error trying to install h5py. A workaround of this problem is downloading the module hickle from its `GitHub webpage`_. Then, the user may have to edit the requirements.txt file from hicle to remove a limitation on the upper version of h5py. Then, the user must install this modified version of hickle. Then, the user can install py_pol without any other known problem.
-
-.. _GitHub webpage: https://github.com/telegraphic/hickle
-
 From sources
 ------------
 
 The sources for Python polarization can be downloaded from the `GitHub repo`_.
 
-You can either clone the public repository:
+You can clone the public repository:
 
 .. code-block:: console
 
-    $ git clone git@https://github.com/JesusDelHoyo/py_pol.git
-    $ git clone https://optbrea@github.com/JesusDelHoyo/py_pol.git
+    $ git clone https://github.com/JesusDelHoyo/py_pol.git
 
-
-
-Once you have a copy of the source, you can install it with:
+Once you have a copy of the source, you can install it from the repository folder with:
 
 .. code-block:: console
 
-    $ python setup.py install
+    $ cd py_pol
+    $ pip install .
 
 
 .. _GitHub repo: https://github.com/JesusDelHoyo/py_pol.git

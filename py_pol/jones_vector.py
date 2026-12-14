@@ -3,7 +3,7 @@
 # ------------------------------------
 # Authors:    Luis Miguel Sanchez Brea and Jesus del Hoyo
 # Date:       2019/11/15 (version 1.0)
-# License:    GPL
+# License:    MIT
 # -------------------------------------
 """
 Jones_vector objects describe light polarization states in the Jones formalism.
@@ -12,23 +12,22 @@ Jones_vector objects describe light polarization states in the Jones formalism.
     * **M**: 2xN array containing all the Jones vectors.
     * **name**: Name of the object for print purposes.
     * **shape**: Shape desired for the outputs.
-    * **size**: Number of stores Jones vectors.
+    * **size**: Number of stored Jones vectors.
     * **type**: Type of the object ('Jones_vector'). This is used for determining the object class as using isinstance may throw unexpected results in .ipynb files.
     * **parameters**: Object of class *Parameters_Jones_vector*.
     * **checks**: Object of class *Checks_Jones_vector*.
 
 
 **Parent methods**
-    * **clear**:  Removes data and name form Jones vector.
-    * **copy**:  Creates a copy of the Jones_vector object.
-    * **stretch**:  Stretches a Jones vector of size 1.
+    * **copy**:  Creates a copy of the object.
+    * **stretch**:  Stretches an object of size 1.
     * **shape_like**:  Takes the shape of another object to use as its own.
     * **reshape**: Changes the shape of the object.
     * **flatten**:  Transforms N-D objects into 1-D objects (0-D if only 1 element).
     * **flip**: Flips the object along some dimensions.
     * **get_list**: Creates a list with single elements.
     * **from_list**: Creates the object from a list of single elements.
-    * **concatenate**: Canocatenates several objects into a single one.
+    * **concatenate**: Concatenates several objects into a single one.
     * **draw**: Draws the components of the object.
     * **clear**: Clears the information of the object.
 
@@ -178,7 +177,7 @@ class Jones_vector(Py_pol):
         M (np.ndarray): 2xN array containing all the Jones vectors.
         name (string): Name of the object for print purposes.
         shape (tuple or list): Shape desired for the outputs.
-        size (int): Number of stores Jones vectors.
+        size (int): Number of stored Jones vectors.
         ndim (int): Number of dimensions for representation purposes.
         type (string): Type of the object ('Jones_vector'). This is used for determining the object class as using isinstance may throw unexpected results in .ipynb files.
 

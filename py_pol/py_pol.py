@@ -3,7 +3,7 @@
 # ------------------------------------
 # Authors:    Luis Miguel Sanchez Brea and Jesus del Hoyo
 # Date:       2019/01/09 (version 1.0)
-# License:    GPL
+# License:    MIT
 # -------------------------------------
 """
 This is the file with the base classes all py_pol main classes will inherit from. They will have some basic methods common to all classes. These classes is not intended to use except for inheritance.
@@ -12,20 +12,19 @@ This is the file with the base classes all py_pol main classes will inherit from
     * **M**: Array containing the physical information of the object.
     * **name**: Name of the object for print purposes.
     * **shape**: Shape desired for the outputs.
-    * **size**: Number of stores Jones vectors.
+    * **size**: Number of stored elements.
     * **type**: Type of the object. This is used for determining the object class as using isinstance may throw unexpected results in .ipynb files.
 
 **Manipulation methods**
-    * **clear**:  Removes data and name form Jones vector.
-    * **copy**:  Creates a copy of the Jones_vector object.
-    * **stretch**:  Stretches a Jones vector of size 1.
+    * **copy**:  Creates a copy of the object.
+    * **stretch**:  Stretches an object of size 1.
     * **shape_like**:  Takes the shape of another object to use as its own.
     * **reshape**: Changes the shape of the object.
     * **flatten**:  Transforms N-D objects into 1-D objects (0-D if only 1 element).
     * **flip**: Flips the object along some dimensions.
     * **get_list**: Creates a list with single elements.
     * **from_list**: Creates the object from a list of single elements.
-    * **concatenate**: Canocatenates several objects into a single one.
+    * **concatenate**: Concatenates several objects into a single one.
     * **draw**: Draws the components of the object.
     * **clear**: Clears the information of the object.
 """
@@ -287,7 +286,7 @@ class Py_pol(object):
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
             keep (bool): if True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name to Concatenation of followed by the names of all the concatenated objects. Default: False.
 
         Returns:
             (Py_pol): Created object.
@@ -300,6 +299,7 @@ class Py_pol(object):
         # Preallocate
         M = new_obj.M
         axis = 1 if new_obj.type in ("Jones_vector", "Stokes") else 2
+        names = [new_obj.name]
 
         # Concatenate
         for elem in objs:
@@ -308,9 +308,14 @@ class Py_pol(object):
                 raise ValueError("Object {} is type {} instead of {}.".format(elem.name, elem.type, new_obj.type))
             # Get data
             M = np.concatenate((M, elem.M), axis=axis)
+            names.append(elem.name)
 
         # Create
         new_obj.from_matrix(M, shape=shape, shape_like=shape_like)
+
+        # Update name
+        if change_name:
+            new_obj.name = 'Concatenation of ' + ', '.join(names)
 
         return new_obj
 
@@ -321,10 +326,10 @@ class Py_pol(object):
         Parameters:
             axis (int, list or tuple): Axes along which the flip is performed. If None, the object is flipped as flattened. Default: None.
             keep (bool): if True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Flip of at the beggining of the name. Default: False.
 
         Returns:
-            (Jones_vector): Modified object.
+            (Py_pol): Modified object.
         """
         # Act differently if we want to keep self intact
         if keep:
@@ -358,7 +363,7 @@ class Py_pol(object):
             keep (bool): If True, self is not updated. Default: False.
 
         Returns:
-            (Jones_vector): Recalculated Jones vector.
+            (Py_pol): Recalculated object.
         """
         # Act differently if we want to keep self intact
         if keep:
@@ -453,7 +458,7 @@ class Py_pol(object):
 
 
     def clear(self):
-        """Removes data and name form the object.
+        """Removes data and name from the object.
         """
         self.__init__(self.name)
 

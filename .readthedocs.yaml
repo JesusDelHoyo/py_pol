@@ -1,0 +1,22 @@
+# Configuración de Read the Docs
+# Documentación: https://docs.readthedocs.io/en/stable/config-file/v2.html
+version: 2
+
+build:
+  # Siempre la última versión disponible, sin límite superior
+  os: ubuntu-lts-latest
+  tools:
+    python: "latest"
+  apt_packages:
+    # nbsphinx necesita pandoc para convertir los notebooks
+    - pandoc
+
+sphinx:
+  configuration: docs/conf.py
+
+python:
+  install:
+    # Módulos que necesita py_pol (autodoc lo importa para documentarlo)
+    - requirements: requirements.txt
+    # Módulos para generar la documentación
+    - requirements: docs/requirements.txt

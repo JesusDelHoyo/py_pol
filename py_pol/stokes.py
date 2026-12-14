@@ -3,7 +3,7 @@
 # ------------------------------------
 # Authors:    Luis Miguel Sanchez Brea and Jesus del Hoyo
 # Date:       2019/01/09 (version 1.0)
-# License:    GPL
+# License:    MIT
 # -------------------------------------
 """
 Stokes objects describe light polarization states in the Mueller-Stokes formalism.
@@ -20,16 +20,15 @@ Stokes objects describe light polarization states in the Mueller-Stokes formalis
 
 
 **Parent methods**
-    * **clear**:  Removes data and name form Jones vector.
-    * **copy**:  Creates a copy of the Jones_vector object.
-    * **stretch**:  Stretches a Jones vector of size 1.
+    * **copy**:  Creates a copy of the object.
+    * **stretch**:  Stretches an object of size 1.
     * **shape_like**:  Takes the shape of another object to use as its own.
     * **reshape**: Changes the shape of the object.
     * **flatten**:  Transforms N-D objects into 1-D objects (0-D if only 1 element).
     * **flip**: Flips the object along some dimensions.
     * **get_list**: Creates a list with single elements.
     * **from_list**: Creates the object from a list of single elements.
-    * **concatenate**: Canocatenates several objects into a single one.
+    * **concatenate**: Concatenates several objects into a single one.
     * **draw**: Draws the components of the object.
     * **clear**: Clears the information of the object.
 
@@ -37,7 +36,7 @@ Stokes objects describe light polarization states in the Mueller-Stokes formalis
 **Generation methods**
     * **from_components**: Creates Stokes vectors directly from the 4 elements $S_0$, $S_1$, $S_2$, $S_3$.
     * **from_matrix**: Creates Stokes vectors from an external 4 x shape numpy array.
-    * **from_list**: Creates a Jones_vector object directly from a list of 4 or 4x1 numpy arrays.
+    * **from_list**: Creates a Stokes object directly from a list of 4 or 4x1 numpy arrays.
     * **from_Jones**: Creates Stokes vectors from a Jones_vector object.
     * **linear_light**: Creates Stokes vectors for pure linear polarizer light.
     * **circular_light**: Creates Stokes vectors for pure circular polarizer light.
