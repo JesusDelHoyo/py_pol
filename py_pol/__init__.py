@@ -3,7 +3,7 @@
 
 __author__ = """Jesus del Hoyo Munoz / Luis Miguel Sanchez Brea"""
 __email__ = 'jhoyo@ucm.es'
-__version__ = '2.0.0'
+__version__ = '2.0.1'
 
 import numpy as np
 import scipy as sp

@@ -2,6 +2,44 @@
 History
 =======
 
+2.0.1
+-----------------------
+New test suite:
+
+* Complete pytest test suite for Jones_vector, Jones_matrix, Stokes, Mueller, Py_pol and utils, covering 0D to 3D objects (tests/conftest.py, tests/test_*.py), replacing the old test files.
+
+API changes:
+
+* Jones_vector.normalize: the kind argument has been removed.
+* Jones_vector.Fibonacci_spiral: the degree_pol argument has been removed.
+* Stokes.from_matrix: the degree_pol and degree_depol arguments have been removed (global_phase is now the second argument).
+* Stokes.set_depolarization and add_depolarization: keep is now False by default.
+* parameters.components() always returns a tuple.
+* simplify removed from the method lists of Stokes and Jones_vector (it was never implemented).
+* Stokes.parameters.density is deprecated (DeprecationWarning); use Stokes.analysis.density.
+* Mueller.checks.is_homogeneous: new non_pure argument (default 'false').
+
+New features:
+
+* Stokes.reciprocal and Stokes.orthogonal.
+* Mueller.purify: pure Mueller matrix of the Cloude decomposition.
+* Mueller.analysis.filter_physical_conditions redesigned (Cloude filtering of the covariance matrix and passivity, single pass) with the new ignore_passivity argument (also in Mueller.checks.is_physical).
+* Mueller.parameters.inhomogeneity: new non_pure argument ('nan', 'pure_warning', 'pure').
+* Mueller.from_blocks: new multiply_by_M00 argument.
+* Mueller.from_normalized: M00=None gives the maximum M00 compatible with passivity.
+* 2D representations of parameters: cyclic angles (azimuth: 180 deg; delay and phases: 360 deg) use a cyclic color map (twilight) and non cyclic angles (alpha, ellipticity angle, retardance) the viridis color map; new angle_type argument of utils.PrintParam.
+
+Bugfixes:
+
+* Jones_vector: global phase with arrays, force_limits with 0D objects, Fibonacci_spiral shape, orthogonal, normalize, irradiance, components(give_Ez=True), is_circular, is_left_handed and is_right_handed.
+* Jones_matrix: checks returning arrays for 0D objects, mean_transmission, inhomogeneity, from_Mueller (phase of J11 and N-D shape), transpose/hermitian/reciprocal N-D shape, general_eigenstates, eig/eigenvalues/eigenvectors, analysis.retarder, analysis.polarizer, is_eigenstate, global phase of diattenuator_retarder_linear (phase of J00 after rotating), retardance of inhomogeneous matrices (denominator of the Lu & Chipman formula), complex warning in diattenuation.
+* Py_pol: from_list (concatenation axis and modification of the list objects), flip, stretch.
+* Stokes: set/add_depolarization, global phase methods, irradiance, rotate_to_azimuth, filter_physical_conditions, handedness checks, __eq__, __add__, norm, is_physical, perfect_solids, rotate_Poincare and rotate_Poincare_orig, sign of S3 in from_distribution, analysis.density and analysis.existence.
+* Mueller: is_physical (condition 7), inhomogeneity (two errata of Gil & Ossikovski eq. 3.96), N-D shape in covariance_matrix/inverse/reciprocal/transpose/mirror/decompose_pure and several creation methods, diattenuator_retarder methods (calling object not modified, R > 180 deg in charac_angles), diattenuator_retarder_general, remove_global_phase, from_normalized, filter_purify_number and filter_purify_threshold, checks returning numpy bools for 0D objects, is_eigenstate, is_polarizer, is_singular, eigenvectors, rotate (global phase), analysis angles with out_number, depolarization_index, from_blocks in 0D, depolarizer_states, diattenuator_perfect, diattenuator_vector, general_eigenstates with two eigenstates, retardance_vector for R = 180 deg.
+* Drawings: draw_poincare failed for 0D objects (Stokes.parameters.azimuth ignored out_number=False) and with subplots of N-D objects (numpy ints passed to plotly). All the documentation notebooks run without errors.
+* utils: integer inputs in azimuth_elipt_2_charac_angles and charac_angles_2_azimuth_elipt, put_in_limits with 0D objects, prepare_variables_blocks.
+* The change_name argument is now used (instead of the module option) in sum, prod, normalize, set_depolarization and add_depolarization; documentation of change_name fixed in several methods.
+
 2.0.0
 -----------------------
 Bugfixes:

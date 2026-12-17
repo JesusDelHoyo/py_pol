@@ -48,12 +48,11 @@ Jones_vector objects describe light polarization states in the Jones formalism.
 
 
 **Manipulation methods**
-    * **simplify**:  Simplifies the Jones vector in several ways.
     * **rotate**: Rotates the Jones vector.
     * **sum**: Calculates the summatory of the Jones vectors in the object.
     * **reciprocal**: Calculates the Jones vector that propagates backwards.
     * **orthogonal**: Calculates the orthogonal Jones vector.
-    * **normalize**: Normalize the electric field to be normalized in electric field amplitude or intensity.
+    * **normalize**: Normalizes the Jones vector so its intensity (and electric field norm) is 1.
     * **rotate_to_azimuth**: Rotates the Jones vector to have a certain azimuth.
     * **remove_global_phase**: Calculates the global phase of the electric field (respect to the X component) and removes it.
     * **add_global_phase**: Adds a global phase to the Jones vector.
@@ -503,7 +502,7 @@ class Jones_vector(Py_pol):
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_vector): Reciprocal Jones matrix.
@@ -531,7 +530,7 @@ class Jones_vector(Py_pol):
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Orthogonal of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_vector): Reciprocal Jones matrix.
@@ -544,13 +543,14 @@ class Jones_vector(Py_pol):
         # Extract the characteristic angles
         alpha, delay = self.parameters.charac_angles(shape=False)
         phase = self.parameters.global_phase(shape=False)
+        intensity = self.parameters.intensity(shape=False)
         # Calculate the new ones
         alpha = np.pi / 2 - alpha
         delay = delay + np.pi
         # Create the object
         old_shape = new_obj.shape
         new_obj.general_charac_angles(
-            alpha=alpha, delay=delay, global_phase=phase)
+            alpha=alpha, delay=delay, intensity=intensity, global_phase=phase)
         new_obj.shape = old_shape
         # Fix the name
         if change_name:
@@ -565,7 +565,7 @@ class Jones_vector(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed.
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_vector): Modified object.
@@ -602,17 +602,16 @@ class Jones_vector(Py_pol):
                 M = np.sum(M, axis=tuple(axis))
         # Create the object and return it
         new_obj.from_matrix(M)
-        if change_names:
+        if change_name:
             new_obj.name = 'Sum of ' + new_obj.name
         return new_obj
 
 
 
-    def normalize(self, kind='amplitude', keep=False):
-        """Function that normalizes the Jones vectors in amplitude or intensity.
+    def normalize(self, keep=False):
+        """Function that normalizes the Jones vectors, so their intensity (and the norm of the electric field) is 1.
 
         Parameters:
-            kind (string): Field amplitude or intensity. Default: AMPLITUDE.
             keep (bool): If True, self is not updated. Default: False.
 
         Returns:
@@ -624,14 +623,12 @@ class Jones_vector(Py_pol):
         else:
             new_obj = self
         # Calculate the normalization factor
-        if kind in ('amplitude', 'amplitude', 'AMPLITUDE', 'Amp', 'amp', 'AMP',
-                    'a', 'A'):
-            norm, _ = self.parameters.amplitudes(shape=False)
-        else:
-            norm, _ = self.parameters.intensity(shape=False)
+        norm = self.parameters.norm(shape=False, out_number=False)
         # Calculate the normalized vectors
-        Ex, Ey = self.parameters.components(shape=False)
+        old_shape = new_obj.shape
+        Ex, Ey = self.parameters.components(shape=False, out_number=False)
         new_obj.from_components(Ex / norm, Ey / norm)
+        new_obj.shape = old_shape
         # Return
         return new_obj
 
@@ -864,9 +861,8 @@ class Jones_vector(Py_pol):
             length=length,
             give_shape=True)
         # Add global Phase
-        if global_phase != 0:
-            Ex = Ex * np.exp(1j * global_phase)
-            Ey = Ey * np.exp(1j * global_phase)
+        Ex = Ex * np.exp(1j * global_phase)
+        Ey = Ey * np.exp(1j * global_phase)
         # Store
         self.M = np.array([Ex, Ey])
         self.shape, _ = select_shape(
@@ -1170,8 +1166,7 @@ class Jones_vector(Py_pol):
             length=length,
             give_shape=True)
         # Add global Phase
-        if global_phase != 0:
-            amplitude = amplitude * np.exp(1j * global_phase)
+        amplitude = amplitude * np.exp(1j * global_phase)
         # Calculate
         self.M = np.array(
             [amplitude * np.cos(azimuth), amplitude * np.sin(azimuth)])
@@ -1211,8 +1206,7 @@ class Jones_vector(Py_pol):
             length=length,
             give_shape=True)
         # Add global Phase
-        if (global_phase != 0).all:
-            amplitude = amplitude * np.exp(1j * global_phase)
+        amplitude = amplitude * np.exp(1j * global_phase)
         # Calculate
         amplitude = amplitude / np.sqrt(2)
         if kind.lower() in ["r", "d", "right", "dextro"]:
@@ -1253,9 +1247,8 @@ class Jones_vector(Py_pol):
             length=length,
             give_shape=True)
         # Add global Phase
-        if (global_phase != 0).all:
-            a = a * np.exp(1j * global_phase)
-            b = b * np.exp(1j * global_phase)
+        a = a * np.exp(1j * global_phase)
+        b = b * np.exp(1j * global_phase)
         # Create the Jones vectors
         if kind.lower() in ["r", "d", "right", "dextro"]:
             M = np.array([a, b * 1j])
@@ -1346,20 +1339,21 @@ class Jones_vector(Py_pol):
              length=length,
              give_shape=True)
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity,
+                                        "ellipticity",
+                                        out_number=False)
         # Add global Phase
-        if (global_phase != 0).all:
-            amplitude = amplitude * np.exp(1j * global_phase)
+        amplitude = amplitude * np.exp(1j * global_phase)
         # NaN check
-        if azimuth is np.nan and ellipticity is np.nan:
+        if np.any(np.isnan(azimuth) & np.isnan(ellipticity)):
             raise ValueError(
                 "general_azimuth_ellipticity: need total polarized light ")
         # Azimuth can be NaN if ellipticity is +-45º
         cond1 = np.isnan(azimuth)
-        cond2 = (ellipticity - 45 * degrees) < eps
-        cond3 = (ellipticity + 45 * degrees) < eps
-        cond = cond1 * (cond2 + cond3)
+        cond2 = np.abs(ellipticity - 45 * degrees) < eps
+        cond3 = np.abs(ellipticity + 45 * degrees) < eps
+        cond = cond1 & (cond2 | cond3)
         azimuth[cond] = 0
         # Calculate the field
         e1 = np.cos(ellipticity) * np.cos(azimuth) - 1j * \
@@ -1411,11 +1405,10 @@ class Jones_vector(Py_pol):
             length=length,
             give_shape=True)
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
         # Add global Phase
-        if (global_phase != 0).all:
-            amplitude = amplitude * np.exp(1j * global_phase)
+        amplitude = amplitude * np.exp(1j * global_phase)
         # NaN check
         if delay is np.nan and alpha is np.nan:
             raise ValueError(
@@ -1430,30 +1423,25 @@ class Jones_vector(Py_pol):
         return self
     
 
-    def Fibonacci_spiral(self, N=100, intensity=1, degree_pol=1, global_phase=0):
+    def Fibonacci_spiral(self, N=100, intensity=1, global_phase=0):
         """Creates Jones vectors uniformly distributed on the Poincare sphere.
 
         Parameters:
-            N (int or tuple of ints): Number of points in the spiral. Default: 100.
+            N (int): Number of points in the spiral. The object has shape (N,). Default: 100.
             intensity (numpy.array or float): Array of intensity. Default: 1.
-            degree_pol (numpy.array or float): Array of polarization degree (radius in the Poincare sphere). Default: 1.
             global_phase (float or numpy.ndarray): Adds a global phase to the Jones vector. Default: 0.
 
         Returns:
             S (Jones_vector): Created object.
         """
+        # N must be an integer
+        if isinstance(N, bool) or not isinstance(N, (int, np.integer)):
+            raise ValueError("N must be an integer, not {}.".format(N))
+        N = int(N)
         # Calculate the angles for the Fibonacci spiral
-        az, el = [], []
-        N = [N] if isinstance(N, int) else N
-        for Npoints in np.array(N):
-            az_aux, el_aux = fill_sphere_fibonacci(num_samples=Npoints)
-            az.append(az_aux)
-            el.append(el_aux)
-        # Grid
-        az = np.meshgrid(*az, indexing='ij')
-        el = np.meshgrid(*el, indexing='ij')
-        # Calculate vector        
-        return self.general_azimuth_ellipticity(azimuth=az, ellipticity=el, intensity=intensity, degree_pol=degree_pol, global_phase=global_phase)
+        az, el = fill_sphere_fibonacci(num_samples=N)
+        # Calculate vector
+        return self.general_azimuth_ellipticity(azimuth=az, ellipticity=el, intensity=intensity, global_phase=global_phase)
 
 
 ################################################################################
@@ -1567,10 +1555,6 @@ class Parameters_Jones_Vector(object):
         # Calculate the components
         Ex = self.parent.M[0, :]
         Ey = self.parent.M[1, :]
-        # If the result is a number and the user asks for it, return a float
-        if out_number and Ex.size == 1:
-            Ex = Ex[0]
-            Ey = Ey[0]
         # Calculate Ez and reshape if required
         if give_Ez:
             Ez = np.zeros_like(Ex)
@@ -1585,6 +1569,12 @@ class Parameters_Jones_Vector(object):
                 shape_like=shape_like,
                 shape_fun=shape,
                 obj=self.parent)
+        # If the result is a number and the user asks for it, return a number
+        if out_number and Ex.size == 1:
+            Ex = Ex.flatten()[0]
+            Ey = Ey.flatten()[0]
+            if give_Ez:
+                Ez = Ez.flatten()[0]
         # Print the result if required
         if verbose or draw:
             heading = 'The elctric field components of {} are (V/m):'.format(
@@ -1609,9 +1599,9 @@ class Parameters_Jones_Vector(object):
                     kind=kind)
         # Return
         if give_Ez:
-            return [Ex, Ey, Ez]
+            return Ex, Ey, Ez
         else:
-            return [Ex, Ey]
+            return Ex, Ey
 
     def amplitudes(self,
                    give_Ez=False,
@@ -1771,7 +1761,7 @@ class Parameters_Jones_Vector(object):
             irradiance (numpy.ndarray or float): Array of irradiance.
         """
         # Calculate irradiance
-        Irrad = (n / (2 * eta)) * self.norm(
+        Irrad = (n / (2 * eta)) * self.intensity(
             out_number=out_number, shape_like=shape_like, shape=shape)
         # Print the result if required
         if verbose or draw:
@@ -2417,13 +2407,16 @@ class Checks_Jones_Vector(object):
         Returns:
             (numpy.ndarray or bool): Array of the condition.
         """
-        # Calculate the degree of linear polarization
-        cond = np.abs(
-            self.parent.parameters.degree_circular_polarization(
-                shape=False, out_number=out_number) - 1) < tol_default
-        # Calculate Ez and reshape if required
+        # Calculate the degree of circular polarization (+1 or -1 for circular light)
+        dcp = self.parent.parameters.degree_circular_polarization(
+            shape=False, out_number=False)
+        cond = np.abs(np.abs(dcp) - 1) < tol_default
+        # Reshape if required
         cond = reshape(
             [cond], shape_like=shape_like, shape_fun=shape, obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is circcularly polarized:'.format(self.parent.name)
@@ -2453,7 +2446,7 @@ class Checks_Jones_Vector(object):
             draw (bool): If True and the object is a 1D or 2D, plot it. Default: False.
 
         Returns:
-            (numpy.ndarray or bool): Array of the condition.
+            (numpy.ndarray or float): 1 if the polarization is right-handed, 0 if it is not, and NaN if it is not defined (linearly polarized light).
         """
         cond = np.zeros(self.parent.size)  # No bool to allow nans
         # If the Jones vector is linearly polarized, right and left handed is not defined
@@ -2461,7 +2454,6 @@ class Checks_Jones_Vector(object):
         cond[cond1] = np.nan
         # If delay is between 0 and pi (not included), it is right handed
         delay = self.parent.parameters.delay(shape=False, out_number=False)
-        print(cond1.shape, delay.shape)
         cond2 = ~cond1 * (delay > 0) * (delay < np.pi)
         cond[cond2] = True
         # Give a number if required
@@ -2499,9 +2491,9 @@ class Checks_Jones_Vector(object):
             draw (bool): If True and the object is a 1D or 2D, plot it. Default: False.
 
         Returns:
-            (numpy.ndarray or bool): Array of the condition.
+            (numpy.ndarray or float): 1 if the polarization is left-handed, 0 if it is not, and NaN if it is not defined (linearly polarized light).
         """
-        cond = np.zeros(self.parent.shape)  # No bool to allow nans
+        cond = np.zeros(self.parent.size)  # No bool to allow nans
         # If the Jones vector is linearly polarized, right and left handed is not defined
         cond1 = self.is_linear(shape=False, out_number=False)
         cond[cond1] = np.nan

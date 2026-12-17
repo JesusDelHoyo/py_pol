@@ -45,15 +45,14 @@ Stokes objects describe light polarization states in the Mueller-Stokes formalis
     * **general_charac_angles** Creates Stokes vectors given by their characteristic angles.
     * **general_azimuth_ellipticity** Creates Stokes vectors given by their azimuth and ellipticity.
     * **Fibonacci_spiral**: Creates a Jones vector with the light states in a Fibonacci spiral in the Poincare sphere.
-    * **perfect_solids**: Creates a Jones vector with the light states in a perfect solid in the Poincare sphere.
+    * **perfect_solids**: Creates Stokes vectors with the light states in the vertices of a perfect solid in the Poincare sphere.
 
 
 **Manipulation methods**
-    * **simplify**:  Simplifies the Stokes vectors in several ways.
     * **rotate**: Rotates the Stokes vectors.
     * **sum**: Calculates the summatory of the Stokes vectors in the object.
-    * **reciprocal**: Calculates the Stokes vectors that propagates backwards.
-    * **orthogonal**: Calculates the orthogonal Stokes vectors.
+    * **reciprocal**: Calculates the Stokes vectors that propagate backwards (S2 and S3 change sign).
+    * **orthogonal**: Calculates the orthogonal Stokes vectors (opposite point in the Poincare sphere).
     * **normalize**: Normalize the electric field to be normalized in electric field amplitude or intensity.
     * **rotate_to_azimuth**: Rotates the Stokes vectors to have a certain azimuth.
     * **remove_global_phase**: Calculates the global phase of the electric field (respect to the X component) and removes it.
@@ -248,8 +247,14 @@ class Stokes(Py_pol):
         Returns:
             (Stokes): Result.
         """
+        # Check the type of other before using it
+        other_type = getattr(other, 'type', None)
+        if other_type not in ('Stokes', 'Jones_vector'):
+            raise ValueError(
+                'other is {} instead of Stokes or Jones_vector.'.format(
+                    type(other)))
         M3 = Stokes()
-        if other.type == 'Stokes':
+        if other_type == 'Stokes':
             # Easy case, incoherent sum
             if self.global_phase is None or other.global_phase is None or np.all(
                     self.global_phase == other.global_phase):
@@ -506,41 +511,40 @@ class Stokes(Py_pol):
 
     def __eq__(self, other):
         """
-        Implements equality operation.
+        Implements equality operation. The global phases are compared only for the elements where both objects have a known global phase.
         """
+        # Transform the other object to Stokes
         try:
-            # Calculate the difference object
-            if other.type == 'Jones_vector':
-                S = Stokes()
-                S.from_Jones(other)
-                j3 = self - other
-            elif other.type == 'Stokes':
-                j3 = self - other
-            else:
-                return False
-            # Compare matrices
-            norm = j3.parameters.norm()
-            cond1 = norm < tol_default
-            # Compare phases
-            if j3.global_phase is None:
-                # Check if one of the original phases was different than None
-                if other.type == 'Jones_vector':
-                    cond2 = (self.global_phase is None) * \
-                        (S.global_phase is None)
-                elif other.type == 'Stokes':
-                    cond2 = (self.global_phase is None) * \
-                        (other.global_phase is None)
-            else:
-                print(j3, j3.global_phase)
-                cond2 = j3.global_phase == 0
-            # Merge conditions
-            cond = cond1 * cond2
-            new_shape = take_shape((self, other))
-            if new_shape is not None:
-                cond = np.reshape(cond, new_shape)
-            return cond
-        except:
+            other_type = other.type
+        except AttributeError:
             return False
+        if other_type == 'Jones_vector':
+            S = Stokes()
+            S.from_Jones(other)
+        elif other_type == 'Stokes':
+            S = other
+        else:
+            return False
+        # Compare matrices
+        try:
+            dif = self.M - S.M
+        except ValueError:
+            return False
+        cond = np.linalg.norm(dif, axis=0) < tol_default
+        # Compare phases, only if both are known
+        if self.global_phase is not None and S.global_phase is not None:
+            dphase = np.angle(np.exp(1j * (np.array(self.global_phase) - np.array(S.global_phase))))
+            known = ~np.isnan(dphase)
+            cond_phase = np.ones_like(known)
+            cond_phase[known] = np.abs(dphase[known]) < tol_default
+            cond = cond & cond_phase
+        # Reshape and return a bool if there is only one element
+        new_shape = take_shape((self, S))
+        if cond.size == 1:
+            return bool(cond.flatten()[0])
+        if new_shape is not None:
+            cond = np.reshape(cond, new_shape)
+        return cond
 
     ################
     ## PROPERTIES
@@ -649,7 +653,7 @@ class Stokes(Py_pol):
             # Create the object and return it
             new_obj.from_matrix(M)
             new_obj.set_global_phase(phase)
-        if change_names:
+        if change_name:
             new_obj.name = 'Sum of ' + self.name
         else:
             new_obj.name = self.name
@@ -713,7 +717,7 @@ class Stokes(Py_pol):
                            degree_pol,
                            degree_depol=None,
                            ratio=np.ones(3),
-                           keep=True,
+                           keep=False,
                            change_name=change_names):
         """Function that reduces de polarization degree of a Stokes vector among the three last components.
 
@@ -721,8 +725,8 @@ class Stokes(Py_pol):
             degree_pol (float) [0, 1]: Polarization degree.
             degree_depol (float) [0, 1]: Depolarization degree. Overrides degree_pol if different than None. Default: None.
             ratio (np.array): Ratio between the three components of the depolarization degree. When different from [1, 1, 1]. Default: [1, 1, 1].
-            keep (bool): If True, the original element is not updated. Default: True.
-            change_name (bool): If True, changes the object name adding Normalized of at the end of the name. Default: True.
+            keep (bool): If True, the original element is not updated. Default: False.
+            change_name (bool): If True, changes the object name adding depolarized at the end of the name. Default: True.
 
         Returns:
             (Stokes): Result.
@@ -741,6 +745,7 @@ class Stokes(Py_pol):
                                                     length=1,
                                                     give_shape=True)
         # Extract the components and the current polarization degree
+        old_shape = new_obj.shape
         S0, S1, S2, S3 = new_obj.parameters.components(shape=False)
         degree_pol_prov = np.sqrt(
             np.abs(ratio[0])**2 * S1**2 + np.abs(ratio[1])**2 * S2**2 +
@@ -751,9 +756,10 @@ class Stokes(Py_pol):
         c3 = degree_pol * np.abs(ratio[2]) / degree_pol_prov
         # Calculate the object
         new_obj.from_components((S0, S1 * c1, S2 * c2, S3 * c3))
-        # End operations
-        self.shape, _ = select_shape(self, shape_var=new_shape)
-        if change_names:
+        # End operations: use the shape of degree_pol if it is an array, or the original one
+        shape_var = new_shape if new_shape is not None else old_shape
+        new_obj.shape, _ = select_shape(new_obj, shape_var=shape_var)
+        if change_name:
             new_obj.name = new_obj.name + ' depolarized'
         return new_obj
 
@@ -761,7 +767,7 @@ class Stokes(Py_pol):
                            degree_pol,
                            degree_depol=None,
                            ratio=np.ones(3),
-                           keep=True,
+                           keep=False,
                            change_name=change_names):
         """Function that reduces de polarization degree of a Stokes vector among the three last components.
 
@@ -769,8 +775,8 @@ class Stokes(Py_pol):
             degree_pol (float) [0, 1]: Polarization degree.
             degree_depol (float) [0, 1]: Depolarization degree. Overrides degree_pol if different than None. Default: None.
             ratio (np.array): Ratio between the three components of the depolarization degree. When different from [1, 1, 1]. Default: [1, 1, 1].
-            keep (bool): If True, the original element is not updated. Default: True.
-            change_name (bool): If True, changes the object name adding Normalized of at the end of the name. Default: True.
+            keep (bool): If True, the original element is not updated. Default: False.
+            change_name (bool): If True, changes the object name adding depolarized at the end of the name. Default: True.
 
         Returns:
             (Stokes): Result.
@@ -789,16 +795,76 @@ class Stokes(Py_pol):
                                                     length=1,
                                                     give_shape=True)
         # Calculate the new polarization degree
+        old_shape = new_obj.shape
         degree_pol_old = new_obj.parameters.degree_polarization(shape=False)
         degree_pol = degree_pol + degree_pol_old
         degree_pol[degree_pol < 0] = 0
         degree_pol[degree_pol > 1] = 1
         # Set the new polarization degree
-        new_obj.set_depolarization(degree_pol=degree_pol)
-        # End operations
-        self.shape, _ = select_shape(self, shape_var=new_shape)
-        if change_names:
+        new_obj.set_depolarization(degree_pol=degree_pol, keep=False,
+                                   change_name=False)
+        # End operations: use the shape of degree_pol if it is an array, or the original one
+        shape_var = new_shape if new_shape is not None else old_shape
+        new_obj.shape, _ = select_shape(new_obj, shape_var=shape_var)
+        if change_name:
             new_obj.name = new_obj.name + ' depolarized'
+        return new_obj
+
+    def reciprocal(self, keep=False, change_name=change_names):
+        """Calculates the reciprocal of the Stokes vectors, so the light is propagated in the opposite direction. It is calculated as S2 = -S2 and S3 = -S3 (equivalent to Ey = -Ey in Jones formalism).
+
+        Parameters:
+            keep (bool): If True, the original element is not updated. Default: False.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
+
+        Returns:
+            (Stokes): Reciprocal Stokes vectors.
+        """
+        # Act differently if we want to keep self intact
+        if keep:
+            new_obj = self.copy()
+        else:
+            new_obj = self
+        # Change the sign of S2 and S3, keeping the shape and the global phase
+        old_shape = new_obj.shape
+        global_phase = new_obj.global_phase
+        S0, S1, S2, S3 = new_obj.parameters.components(shape=False, out_number=False)
+        new_obj.from_components((S0, S1, -S2, -S3))
+        new_obj.global_phase = global_phase
+        new_obj.shape = old_shape
+        # Fix the name
+        if change_name:
+            new_obj.name = 'Reciprocal of ' + new_obj.name
+        return new_obj
+
+    def orthogonal(self, keep=False, change_name=change_names):
+        """Calculates the orthogonal Stokes vectors (the opposite point in the Poincare sphere): S1 = -S1, S2 = -S2 and S3 = -S3. The intensity and the polarization degree are kept.
+
+        References:
+            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 125.
+
+        Parameters:
+            keep (bool): If True, the original element is not updated. Default: False.
+            change_name (bool): If True, changes the object name adding Orthogonal of at the beggining of the name. Default: True.
+
+        Returns:
+            (Stokes): Orthogonal Stokes vectors.
+        """
+        # Act differently if we want to keep self intact
+        if keep:
+            new_obj = self.copy()
+        else:
+            new_obj = self
+        # Change the sign of S1, S2 and S3, keeping the shape and the global phase
+        old_shape = new_obj.shape
+        global_phase = new_obj.global_phase
+        S0, S1, S2, S3 = new_obj.parameters.components(shape=False, out_number=False)
+        new_obj.from_components((S0, -S1, -S2, -S3))
+        new_obj.global_phase = global_phase
+        new_obj.shape = old_shape
+        # Fix the name
+        if change_name:
+            new_obj.name = 'Orthogonal of ' + new_obj.name
         return new_obj
 
     def normalize(self, keep=False, change_name=change_names):
@@ -806,7 +872,7 @@ class Stokes(Py_pol):
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Normalized of at the end of the name. Default: True.
+            change_name (bool): If True, changes the object name adding normalized at the end of the name. Default: True.
 
         Returns:
             (Stokes): Result.
@@ -826,7 +892,7 @@ class Stokes(Py_pol):
         S3[cond] = 0
         new_obj.from_components((1, S1, S2, S3))
         # End operations
-        if change_names:
+        if change_name:
             new_obj.name = new_obj.name + ' normalized'
         return new_obj
 
@@ -856,11 +922,11 @@ class Stokes(Py_pol):
                                                       give_shape=True)
         phase = phase.flatten()
         # Add the phase
-        if self.global_phase is None:
+        if new_obj.global_phase is None:
             if unknown_as_zero:
-                self.global_phase = phase
+                new_obj.global_phase = phase
         else:
-            self.global_phase = self.global_phase + phase
+            new_obj.global_phase = new_obj.global_phase + phase
         # End
         new_obj.shape, _ = select_shape(new_obj, new_shape)
         return new_obj
@@ -890,7 +956,7 @@ class Stokes(Py_pol):
             new_obj = self
         # If None or Nan, skip some steps
         if phase is None or np.all(np.isnan(phase)):
-            self.phase = None
+            new_obj.global_phase = None
         else:
             # Prepare variables
             phase, new_obj, new_shape = prepare_variables([phase],
@@ -903,7 +969,7 @@ class Stokes(Py_pol):
                                             shape_var=new_shape,
                                             shape_fun=shape,
                                             shape_like=shape_like)
-            self.global_phase = phase
+            new_obj.global_phase = phase
         # End
         return new_obj
 
@@ -922,7 +988,7 @@ class Stokes(Py_pol):
         else:
             new_obj = self
         # Set the phase
-        self.global_phase = default_phase
+        new_obj.global_phase = np.zeros(new_obj.size)
         # End
         return new_obj
 
@@ -958,9 +1024,13 @@ class Stokes(Py_pol):
         # Calculate the new vector
         I = new_obj.parameters.intensity()
         el = new_obj.parameters.ellipticity_angle()
+        dop = new_obj.parameters.degree_polarization()
+        gp = new_obj.global_phase
         new_obj.general_azimuth_ellipticity(azimuth=azimuth,
                                             ellipticity=el,
-                                            intensity=I)
+                                            intensity=I,
+                                            degree_pol=dop,
+                                            global_phase=gp)
         # Return
         return new_obj
 
@@ -1001,11 +1071,13 @@ class Stokes(Py_pol):
                 uz = uz / sum
             except:
                 raise ValueError("rot_vector must be an iterable with 3 elements in the first dimension")
-            S0, S1, S2, S3 = self.parameters.components(out_number=False, shape=False)
-            (angle, S1, S2, S3, ux, uy, uz), new_shape = prepare_variables(
-                vars=[angle, S1, S2, S3, ux, uy, uz], expand=[True] * 7, length=1, give_shape=True)
+            old_shape = new_obj.shape
+            global_phase = new_obj.global_phase
+            S0, S1, S2, S3 = new_obj.parameters.components(out_number=False, shape=False)
+            (angle, S0, S1, S2, S3, ux, uy, uz), new_shape = prepare_variables(
+                vars=[angle, S0, S1, S2, S3, ux, uy, uz], expand=[True] * 8, length=1, give_shape=True)
             angle = angle.flatten()
-            one = 1 if S0.size == 1 else np.ones_like(S0)
+            one = np.ones_like(angle)
         
             # Rotate 
             S_array =  np.array([S1, S2, S3]).T[:, :, np.newaxis]
@@ -1020,8 +1092,8 @@ class Stokes(Py_pol):
             S_array = rot @ S_array
             # Recreate S
             new_obj.from_components([S0, S_array[:, 0, 0], S_array[:, 1, 0], S_array[:, 2, 0]])
-            # End
-            new_obj.shape, _ = select_shape(new_obj, new_shape)
+            # End: restore the global phase and select the shape
+            new_obj._restore_after_Poincare(global_phase, old_shape, new_shape)
 
         return new_obj
 
@@ -1050,26 +1122,22 @@ class Stokes(Py_pol):
         else:
             new_obj = self
         # Prepare variables
-        S0, S1, S2, S3 = self.parameters.components(out_number=False, shape=False)
-        (x_angle, y_angle, z_angle, S1, S2, S3), new_shape = prepare_variables(
-            vars=[x_angle, y_angle, z_angle, S1, S2, S3], expand=[True] * 6, length=1, give_shape=True)
+        old_shape = new_obj.shape
+        global_phase = new_obj.global_phase
+        S0, S1, S2, S3 = new_obj.parameters.components(out_number=False, shape=False)
+        (x_angle, y_angle, z_angle, S0, S1, S2, S3), new_shape = prepare_variables(
+            vars=[x_angle, y_angle, z_angle, S0, S1, S2, S3], expand=[True] * 7, length=1, give_shape=True)
         x_angle = x_angle.flatten()
         y_angle = y_angle.flatten()
         z_angle = z_angle.flatten()
-        zero = 0 if S0.size == 1 else np.zeros_like(S0)
-        one = 1 if S0.size == 1 else np.ones_like(S0)
+        zero = np.zeros_like(x_angle)
+        one = np.ones_like(x_angle)
         # Rotate X
         S_array =  np.array([S1, S2, S3]).T[:, :, np.newaxis]
-        # S_array =  np.array([S1, S2, S3])
-        # if S0.size > 1:
-        #     S_array = S_array.T[:, :, np.newaxis]
         sinA = np.sin(x_angle)
         cosA = np.cos(x_angle)
         rot = np.array([[one, zero, zero], [zero, cosA, -sinA], [zero, sinA, cosA]])
         rot = np.moveaxis(rot, -1, 0)
-        # print(type(S0), S0)
-        # print("S_array", S_array.shape)
-        # print("rot", rot.shape)
         S_array = rot @ S_array
         # Rotate Y
         sinA = np.sin(y_angle)
@@ -1084,12 +1152,25 @@ class Stokes(Py_pol):
         rot = np.moveaxis(rot, -1, 0)
         S_array = rot @ S_array
         # Recreate S
-        # print(S_array.shape)
-        # print(S_array[0,:])
         new_obj.from_components([S0, S_array[:, 0, 0], S_array[:, 1, 0], S_array[:, 2, 0]])
-        # End
-        new_obj.shape, _ = select_shape(new_obj, new_shape)
+        # End: restore the global phase and select the shape
+        new_obj._restore_after_Poincare(global_phase, old_shape, new_shape)
         return new_obj
+
+    def _restore_after_Poincare(self, global_phase, old_shape, new_shape):
+        """Internal helper of rotate_Poincare and rotate_Poincare_orig: restores the global phase and selects the final shape (the one with higher dimensionality between the original object and the variables, using take_shape)."""
+        # Global phase
+        if global_phase is None:
+            self.global_phase = None
+        else:
+            global_phase = np.ravel(global_phase)
+            if global_phase.size == 1 and self.size > 1:
+                global_phase = global_phase * np.ones(self.size)
+            self.global_phase = global_phase
+        # Shape
+        new_shape = None if new_shape is None else list(new_shape)
+        shape = take_shape((old_shape, new_shape))
+        self.shape, _ = select_shape(self, shape_var=shape)
 
 
     ###########################################################################
@@ -1147,17 +1228,13 @@ class Stokes(Py_pol):
 
     def from_matrix(self,
                     M,
-                    degree_pol=1,
-                    degree_depol=None,
                     global_phase=default_phase,
                     shape_like=None,
                     shape=None):
         """Creates a Stokes object from an external array.
 
         Parameters:
-            M (numpy.ndarray): New matrix. At least one dimension must be of size 4.
-            degree_pol (float) [0, 1]: Polarization degree. Default: 1
-            degree_depol (float) [0, 1]: Depolarization degree. Overrides degree_pol if different than None. Default: None.
+            M (numpy.ndarray): New matrix. At least one dimension must be of size 4. To change its polarization degree, use set_depolarization afterwards.
             global_phase (numpy.ndarray): Adds a global phase to the Stokes object. Default: 0.
             shape_like (float or numpy.ndarray): Use the shape of this array. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -1213,10 +1290,8 @@ class Stokes(Py_pol):
                                      shape_var=new_shape,
                                      shape_fun=shape,
                                      shape_like=shape_like)
-        # Add global phase and depolarization
+        # Add global phase
         self.set_global_phase(global_phase)
-        self.set_depolarization(degree_pol=degree_pol,
-                                degree_depol=degree_depol)
         return self
 
     def from_distribution(self,
@@ -1322,8 +1397,8 @@ class Stokes(Py_pol):
                 # Calculate the components
                 S0 = Ex**2 + Ey**2 + (dIx + dIy) / 2
                 S1 = Ex**2 - Ey**2
-                S2 = 2 * Ex * Ey * np.cos(phaseY - phaseX)
-                S3 = -2 * Ex * Ey * np.sin(phaseY - phaseX)
+                S2 = 2 * Ex * Ey * np.cos(phaseX - phaseY)
+                S3 = -2 * Ex * Ey * np.sin(phaseX - phaseY)
             else:
                 # Use the average values
                 S0 = np.mean(np.abs(ex)**2, axis=0).real + \
@@ -1331,7 +1406,7 @@ class Stokes(Py_pol):
                 S1 = np.mean(np.abs(ex)**2, axis=0).real - \
                     np.mean(np.abs(ey)**2, axis=0).real
                 S2 = 2 * np.mean(ex * ey.conjugate(), axis=0).real
-                S3 = 2 * np.mean(ex * ey.conjugate(), axis=0).imag
+                S3 = -2 * np.mean(ex * ey.conjugate(), axis=0).imag
                 phaseX = np.angle(ex[0, :])
         else:
             # Real evolution according to cos(k*x) or cos(w*t). Start by calculating the direct values
@@ -1377,8 +1452,8 @@ class Stokes(Py_pol):
             # Calculate the components
             S0 = Ex**2 + Ey**2 + (dIx + dIy) / 2
             S1 = Ex**2 - Ey**2
-            S2 = 2 * Ex * Ey * np.cos(phaseY - phaseX)
-            S3 = -2 * Ex * Ey * np.sin(phaseY - phaseX)
+            S2 = 2 * Ex * Ey * np.cos(phaseX - phaseY)
+            S3 = -2 * Ex * Ey * np.sin(phaseX - phaseY)
         # Create the object
         self.from_components((S0, S1, S2, S3), global_phase=phaseX)
         self.shape, _ = select_shape(self,
@@ -1749,8 +1824,8 @@ class Stokes(Py_pol):
              give_shape=True)
         # Restrict possible values
         if force_limits:
-            azimuth = put_in_limits(azimuth, 'azimuth')
-            ellipticity = put_in_limits(ellipticity, 'ellipticity')
+            azimuth = put_in_limits(azimuth, 'azimuth', out_number=False)
+            ellipticity = put_in_limits(ellipticity, 'ellipticity', out_number=False)
         # Calculate the components
         S0 = intensity
         S1 = intensity * degree_pol * cos(2 * azimuth) * cos(2 * ellipticity)
@@ -1827,8 +1902,8 @@ class Stokes(Py_pol):
              give_shape=True)
         # Restrict possible values
         if force_limits:
-            alpha = put_in_limits(alpha, 'alpha')
-            delay = put_in_limits(delay, 'delay')
+            alpha = put_in_limits(alpha, 'alpha', out_number=False)
+            delay = put_in_limits(delay, 'delay', out_number=False)
         # Calculate the components
         S0 = intensity
         S1 = intensity * degree_pol * cos(2 * alpha)
@@ -1857,7 +1932,7 @@ class Stokes(Py_pol):
         """Creates Stokes vectors uniformly distributed on the Poincare sphere.
 
         Parameters:
-            N (int or tuple of ints): Number of points in the spiral. Default: 100.
+            N (int): Number of points in the spiral. The object has shape (N,). Default: 100.
             intensity (numpy.array or float): Array of intensity. Default: 1.
             degree_pol (numpy.array or float): Array of polarization degree (radius in the Poincare sphere). Default: 1.
             global_phase (float or numpy.ndarray): Adds a global phase to the Stokes object. Default: default_phase.
@@ -1865,17 +1940,13 @@ class Stokes(Py_pol):
         Returns:
             S (Stokes): Created object.
         """
+        # N must be an integer
+        if isinstance(N, bool) or not isinstance(N, (int, np.integer)):
+            raise ValueError("N must be an integer, not {}.".format(N))
+        N = int(N)
         # Calculate the angles for the Fibonacci spiral
-        az, el = [], []
-        N = [N] if isinstance(N, int) else N
-        for Npoints in np.array(N):
-            az_aux, el_aux = fill_sphere_fibonacci(num_samples=Npoints)
-            az.append(az_aux)
-            el.append(el_aux)
-        # Grid
-        az = np.meshgrid(*az, indexing='ij')
-        el = np.meshgrid(*el, indexing='ij')
-        # Calculate vector        
+        az, el = fill_sphere_fibonacci(num_samples=N)
+        # Calculate vector
         return self.general_azimuth_ellipticity(azimuth=az, ellipticity=el, intensity=intensity, degree_pol=degree_pol, global_phase=global_phase)
     
 
@@ -1883,29 +1954,27 @@ class Stokes(Py_pol):
         """Creates Stokes vectors uniformly distributed on the Poincare sphere.
 
         Parameters:
-            N (int or tuple of ints): Number of points of vertices of the solid (4, 6, 8, 12, or 20). Default: 4.
-            intensity (numpy.array or float): Array of intensity. Default: 1.
-            degree_pol (numpy.array or float): Array of polarization degree (radius in the Poincare sphere). Default: 1.
+            N (int): Number of points of vertices of the solid (4, 6, 8, 12, or 20). Default: 4.
+            intensity (numpy.array or float): Intensity of the vectors (scales the four Stokes parameters). If it is an array, it must have N elements. Default: 1.
+            degree_pol (numpy.array or float): Polarization degree (radius in the Poincare sphere, scales S1, S2 and S3). If it is an array, it must have N elements. Default: 1.
             global_phase (float or numpy.ndarray): Adds a global phase to the Stokes object. Default: default_phase.
 
         Returns:
             S (Stokes): Created object.
         """
-        S0, S1, S2, S3 = [], [], [], []
-        N = [N] if isinstance(N, int) else N
-        for Npoints in np.array(N):
-            if Npoints not in Nsolids:
-                raise ValueError(f"Invalid number of points {Npoints} for perfect solids. Must be one of {Nsolids}.")
-            else:
-                S0.append(solids[Npoints][:,0])
-                S1.append(solids[Npoints][:,1])
-                S2.append(solids[Npoints][:,2])
-                S3.append(solids[Npoints][:,3])
-        # Grid
-        S0 = np.meshgrid(*S0, indexing='ij') * intensity
-        S1 = np.meshgrid(*S1, indexing='ij') * intensity * degree_pol
-        S2 = np.meshgrid(*S2, indexing='ij') * intensity * degree_pol
-        S3 = np.meshgrid(*S3, indexing='ij') * intensity * degree_pol
+        # N must be an integer
+        if isinstance(N, bool) or not isinstance(N, (int, np.integer)):
+            raise ValueError("N must be an integer, not {}.".format(N))
+        N = int(N)
+        if N not in Nsolids:
+            raise ValueError(f"Invalid number of points {N} for perfect solids. Must be one of {Nsolids}.")
+        # Vertices of the solid, scaled by the intensity and the polarization degree
+        intensity = np.ravel(np.array(intensity, dtype=float))
+        degree_pol = np.ravel(np.array(degree_pol, dtype=float))
+        S0 = solids[N][:, 0] * intensity
+        S1 = solids[N][:, 1] * intensity * degree_pol
+        S2 = solids[N][:, 2] * intensity * degree_pol
+        S3 = solids[N][:, 3] * intensity * degree_pol
         # Calculate vector
         return self.from_components((S0, S1, S2, S3), global_phase=global_phase)
     
@@ -2237,7 +2306,7 @@ class Parameters_Stokes_vector(object):
             (float or numpy.ndarray): Result.
         """
         # Calculate the irradiance
-        Irrad = (n / (2 * eta)) * self.norm(
+        Irrad = (n / (2 * eta)) * self.intensity(
             out_number=out_number, shape_like=shape_like, shape=shape)
         # Print the result if required
         if verbose or draw:
@@ -2732,11 +2801,11 @@ class Parameters_Stokes_vector(object):
         # Just in case remove nans
         if not use_nan:
             azimuth[np.isnan(azimuth)] = 0
+        # Make sure the values are in the correct range
+        azimuth = put_in_limits(azimuth, 'azimuth', out_number=False)
         # If the result is a number and the user asks for it, return a float
         if out_number and azimuth.size == 1:
-            azimuth = azimuth[0]
-        # Make sure the values are in the correct range
-        azimuth = put_in_limits(azimuth, 'azimuth')
+            azimuth = float(np.ravel(azimuth)[0])
         # Print the result if required
         if verbose or draw:
             heading = 'The azimuth of {} is (deg):'.format(self.parent.name)
@@ -3001,6 +3070,8 @@ class Parameters_Stokes_vector(object):
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        if out_number and np.size(norm) == 1:
+            norm = float(np.array(norm).flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = 'The norm of {} is (a.u.):'.format(self.parent.name)
@@ -3015,8 +3086,8 @@ class Parameters_Stokes_vector(object):
     def density(self, *args, **kwargs):
         """Maintained here just for compatibility. Look for Stokes.analysis.density instead.
         """
-        print(
-            "DEPERCATION WARNING: Please use Stokes.analysis.density instead.")
+        warnings.warn("Stokes.parameters.density is deprecated. Please use Stokes.analysis.density instead.",
+                      DeprecationWarning, stacklevel=2)
         return self.parent.analysis.density(*args, **kwargs)
 
 
@@ -3053,7 +3124,8 @@ class Analysis_Stokes(object):
                                                       tol=tol,
                                                       give_all=True)
         # Act only if it isn't
-        if np.any(cond):
+        if np.any(~cond):
+            old_shape = new_obj.shape
             S0, S1, S2, S3 = new_obj.parameters.components(out_number=False)
             # Fix the first and second conditions
             S0 = np.abs(S0)
@@ -3067,6 +3139,7 @@ class Analysis_Stokes(object):
                 S3[cond2] = S3[cond2] / PD[cond2]
             # Reconstruct the object
             new_obj.from_components((S0, S1, S2, S3))
+            new_obj.shape = old_shape
         return new_obj
 
     def density(self,
@@ -3099,7 +3172,8 @@ class Analysis_Stokes(object):
 
         # Prepare the vector
         obj = self.parent.flatten(keep=True)
-        obj.set_depolarization(0)
+        # Project the states onto the surface of the Poincare sphere (obj is a copy)
+        obj.set_depolarization(degree_pol=1)
         obj.normalize()
 
         # Strecth arrays
@@ -3115,7 +3189,8 @@ class Analysis_Stokes(object):
 
         # Calculate density
         dens = dist < radius
-        dens = np.sum(dens, axis=0) / (dens * np.pi * np.sqrt(1 - radius**2))
+        # Divide by the solid angle of the spherical cap of chord radius r: 2*pi*(1 - cos(theta)) = pi * r**2
+        dens = np.sum(dens, axis=0) / (np.pi * radius**2)
 
         # Draw
         if draw:
@@ -3271,6 +3346,8 @@ class Check_Stokes(object):
         # Calculate final conditions
         cond1 = cond1_0 * cond1_1 * cond1_2 * cond1_3
         cond = cond1 * cond2 * cond3
+        if out_number and np.size(cond) == 1:
+            cond = bool(np.array(cond).flatten()[0])
         # Create the dictionary with all the conditions if desired
         if give_all:
             dict = {}
@@ -3456,7 +3533,7 @@ class Check_Stokes(object):
         else:
             cond = np.zeros(max(self.parent.size, 1), dtype=bool)
         # If the Stokes vector is linearly polarized or totally depolarized, right and left handed is not defined
-        cond1 = self.is_linear(shape=False, out_number=False, use_nan=False) * \
+        cond1 = self.is_linear(shape=False, out_number=False, use_nan=False) | \
             self.is_totally_depolarized(
                 shape=False, out_number=False, tol=tol)
         if use_nan:
@@ -3515,7 +3592,7 @@ class Check_Stokes(object):
         else:
             cond = np.zeros(max(self.parent.size, 1), dtype=bool)
         # If the Stokes vector is linearly polarized or totally depolarized, right and left handed is not defined
-        cond1 = self.is_linear(shape=False, out_number=False, use_nan=False) * \
+        cond1 = self.is_linear(shape=False, out_number=False, use_nan=False) | \
             self.is_totally_depolarized(
                 shape=False, out_number=False, tol=tol)
         if use_nan:

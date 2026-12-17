@@ -74,6 +74,7 @@ Mueller objects describe optical polarization elements in the Mueller-Stokes for
 
 **Manipulation methods**
     * **rotate**: Rotates the Mueller matrix.
+    * **purify**: Calculates the pure Mueller matrix of the Cloude decomposition (component of the largest eigenvalue of the covariance matrix), keeping M00.
     * **sum**: Calculates the summatory of the Jones matrices in the object.
     * **prod**: Calculates the product of the Jones matrices in the object.
     * **remove_global_phase**: Removes the phase introduced by the optical element.
@@ -137,7 +138,7 @@ Mueller objects describe optical polarization elements in the Mueller-Stokes for
     * **polarizer**: Calculates all the parameters from the Mueller Matrix of a diattenuator using the polarizance vector. If the polarizer is homogeneous, this is equivalent to the previous method.
     * **retarder**: Calculates all the parameters from the Mueller Matrix of a retarder.
     * **depolarizer**: Calculates some of the parameters from the Mueller matrix of a diattenuator.
-    * **filter_physical_conditions**: Method that filters experimental errors by forcing the Mueller matrix M to fulfill the conditions necessary for a matrix to be physicall.
+    * **filter_physical_conditions**: Method that filters experimental errors by forcing the Mueller matrix M to fulfill the conditions necessary for a matrix to be physically realizable (Cloude filtering of the covariance matrix and passivity).
     * **filter_purify_number**: Purifies a Mueller matrix by choosing the number of eigenvalues of the covariant matrix that will be made 0.
     * **filter_purify_threshold**: Purifies a Mueller matrix by making 0 the eigenvalues of the covariant matrix lower than a certain threshold.
     * **decompose_pure**: Polar decomposition of a pure Mueller matrix in a retarder and a diattenuator.
@@ -234,6 +235,49 @@ def set_printoptions(N_list=None, list_spaces=None):
 ################################################################################
 # Main class
 ################################################################################
+
+
+
+def _filter_covariance_eigenvalues(obj, rule):
+    """Internal function. Modifies the eigenvalues of the covariance matrix of a Mueller object and recomposes it (in place), keeping its shape and global phase.
+
+    Parameters:
+        obj (Mueller): Object to modify.
+        rule (function): Function that receives the Nx4 array of eigenvalues (sorted in ascending order) and returns the modified array.
+
+    Returns:
+        (Mueller): The modified object.
+    """
+    old_shape = obj.shape
+    global_phase = obj.global_phase
+    # Diagonalize the Hermitian covariance matrix
+    H = obj.covariance_matrix(keep=True)
+    h = np.moveaxis(H.M, -1, 0)
+    h = (h + np.conj(np.transpose(h, axes=(0, 2, 1)))) / 2
+    val, vect = np.linalg.eigh(h)
+    val = rule(val)
+    # Recompose the covariance matrix and the Mueller matrix
+    h = np.einsum('nij,nj,nkj->nik', vect, val, np.conj(vect))
+    H.from_matrix(np.moveaxis(h, 0, -1))
+    obj.from_matrix(np.real(Mueller().from_covariance(H).M))
+    obj.global_phase = global_phase
+    obj.shape = old_shape
+    return obj
+
+
+def _bool_out(conds, out_number):
+    """Internal function. Converts conditions of size 1 to Python bools if out_number is True (np.bool_ is not in number_types).
+
+    Parameters:
+        conds (list): List of conditions (numpy.ndarray or bool).
+        out_number (bool): If True, conditions of size 1 are converted to bool.
+
+    Returns:
+        (list): List of conditions.
+    """
+    if out_number:
+        conds = [bool(np.ravel(c)[0]) if np.size(c) == 1 else c for c in conds]
+    return conds
 
 
 class Mueller(Py_pol):
@@ -349,7 +393,7 @@ class Mueller(Py_pol):
         else:
             raise ValueError('Other is not a number or a numpy array')
         # Calculate components
-        components = self.parameters.components(shape=False)
+        components = list(self.parameters.components(shape=False))
         # Check that the multiplication can be performed
         if N == self.size or self.size == 1 or N == 1:
             # Calculate the absolute value and complex phase of the number
@@ -503,7 +547,7 @@ class Mueller(Py_pol):
             E.from_matrix(self.M[:, :, index])
         # If not, act upon the components
         else:
-            components = self.parameters.components(out_number=False)
+            components = list(self.parameters.components(out_number=False))
             for ind in range(16):
                 components[ind] = components[ind][index]
             E.from_components(components)
@@ -714,8 +758,8 @@ class Mueller(Py_pol):
             new_obj = self.copy()
         else:
             new_obj = self
-        # Set the phase
-        self.global_phase = default_phase
+        # Set the phase (one value per element)
+        new_obj.global_phase = np.zeros(new_obj.size)
         # End
         return new_obj
 
@@ -754,7 +798,7 @@ class Mueller(Py_pol):
             Jpos.from_matrix(rotation_matrix_Mueller(angle))
             # Rotate
             other = Jneg * (new_obj * Jpos)
-            new_obj.from_matrix(other.M)
+            new_obj.from_matrix(other.M, global_phase=other.global_phase)
             # Update name
             if change_name and angle.size == 1:
                 if np.abs(angle) > tol_default:
@@ -764,6 +808,52 @@ class Mueller(Py_pol):
             new_obj.shape, _ = select_shape(obj=new_obj,
                                                        shape_var=new_shape)
             return new_obj
+
+    def purify(self, keep: bool = False, change_name: bool = change_names):
+        """Calculates the pure Mueller matrix of the Cloude decomposition, i.e. the pure Mueller matrix M_J1 of the eigenvector of the largest eigenvalue of the covariance matrix. It is scaled to keep the original M00, so pure matrices are not modified.
+
+        References:
+            S.R. Cloude, "Group theory and polarisation algebra", Optik 75, 26-36 (1986).
+            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016).
+
+        Parameters:
+            keep (bool): If True, the original element is not updated. Default: False.
+            change_name (bool): If True, changes the object name adding Pure part of at the beggining of the name. Default: True.
+
+        Returns:
+            (Mueller): Pure Mueller matrices.
+        """
+        # Act differently if we want to keep self intact
+        if keep:
+            new_obj = self.copy()
+        else:
+            new_obj = self
+        old_shape = new_obj.shape
+        global_phase = new_obj.global_phase
+        # Diagonalize the Hermitian covariance matrix
+        H = new_obj.covariance_matrix(keep=True)
+        h = np.moveaxis(H.M, -1, 0)
+        h = (h + np.conj(np.transpose(h, axes=(0, 2, 1)))) / 2
+        val, vect = np.linalg.eigh(h)
+        # Keep only the largest eigenvalue (the last one)
+        v = vect[:, :, -1]
+        h = val[:, -1, np.newaxis, np.newaxis] * v[:, :, np.newaxis] * np.conj(
+            v[:, np.newaxis, :])
+        H.from_matrix(np.moveaxis(h, 0, -1))
+        M = np.real(Mueller().from_covariance(H).M)
+        # Keep the original M00
+        M00_old = np.real(new_obj.M[0, 0, :])
+        with np.errstate(divide='ignore', invalid='ignore'):
+            factor = np.where(np.abs(M[0, 0, :]) > 0, M00_old / M[0, 0, :], 0)
+        M = M * factor[np.newaxis, np.newaxis, :]
+        # Update the object, keeping the shape and the global phase
+        new_obj.from_matrix(M)
+        new_obj.global_phase = global_phase
+        new_obj.shape = old_shape
+        # Update name
+        if change_name:
+            new_obj.name = 'Pure part of ' + new_obj.name
+        return new_obj
 
     def covariance_matrix(self,
                           keep=False,
@@ -785,7 +875,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Covariant of at the beggining of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -796,6 +886,7 @@ class Mueller(Py_pol):
             new_obj = self.copy()
         else:
             new_obj = self
+        old_shape = new_obj.shape
         # Calculate components
         components = self.parameters.components(shape=False, out_number=False)
         # Calculate the covariance matrices
@@ -803,7 +894,7 @@ class Mueller(Py_pol):
         for ind in range(16):
             H = H + np.multiply.outer(S_kron[ind], components[ind])
         new_obj.from_matrix(H / 4)
-        new_obj.shape, _ = select_shape(shape_var=self.shape,
+        new_obj.shape, _ = select_shape(shape_var=old_shape,
                                                    shape_like=shape_like,
                                                    shape_fun=shape)
         # Fix the name if required
@@ -822,7 +913,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Inverse of at the beggining of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -832,11 +923,12 @@ class Mueller(Py_pol):
             new_obj = self.copy()
         else:
             new_obj = self
+        old_shape = new_obj.shape
         # Caluclate inverse
         new_obj.from_matrix(inv_pypol(self.M),
                             shape_like=shape_like,
                             shape=shape)
-        new_obj.shape, _ = select_shape(shape_var=self.shape,
+        new_obj.shape, _ = select_shape(shape_var=old_shape,
                                                    shape_like=shape_like,
                                                    shape_fun=shape)
         # Fix the name if required
@@ -871,7 +963,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
 
         Returns:
             (Mueller): Result.
@@ -881,9 +973,10 @@ class Mueller(Py_pol):
             new_obj = self.copy()
         else:
             new_obj = self
+        old_shape = new_obj.shape
         # Calculate components
-        components = new_obj.transpose(keep=True).parameters.components(
-            shape=False)
+        components = list(new_obj.transpose(keep=True).parameters.components(
+            shape=False))
         components[2] = -components[2]
         components[6] = -components[6]
         components[8] = -components[8]
@@ -892,7 +985,7 @@ class Mueller(Py_pol):
         components[14] = -components[14]
         # Create the object
         new_obj.from_components(components)
-        new_obj.shape, _ = select_shape(shape_var=self.shape,
+        new_obj.shape, _ = select_shape(shape_var=old_shape,
                                                    shape_like=shape_like,
                                                    shape_fun=shape)
         # Fix the name if required
@@ -911,7 +1004,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Transpose of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -921,9 +1014,10 @@ class Mueller(Py_pol):
             new_obj = self.copy()
         else:
             new_obj = self
+        old_shape = new_obj.shape
         # Caluclate inverse
         new_obj.from_matrix(np.transpose(new_obj.M, axes=(1, 0, 2)))
-        new_obj.shape, _ = select_shape(shape_var=self.shape,
+        new_obj.shape, _ = select_shape(shape_var=old_shape,
                                                    shape_like=shape_like,
                                                    shape_fun=shape)
         # Fix the name if required
@@ -937,7 +1031,7 @@ class Mueller(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed. Default: None
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -974,7 +1068,7 @@ class Mueller(Py_pol):
                 M = np.sum(M, axis=tuple(axis))
         # Create the object and return it
         new_obj.from_matrix(M)
-        if change_names:
+        if change_name:
             new_obj.name = 'Sum of ' + new_obj.name
         return new_obj
 
@@ -984,7 +1078,7 @@ class Mueller(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the product is performed. If None, all matrices are multiplied. Default: None
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Prod of at the beggining of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -1047,7 +1141,7 @@ class Mueller(Py_pol):
                         M[ind_aux] = aux[i1, i2]
         # Create the object and return it
         new_obj.from_matrix(M)
-        if change_names:
+        if change_name:
             new_obj.name = 'Prod of ' + new_obj.name
         return new_obj
 
@@ -1199,40 +1293,42 @@ class Mueller(Py_pol):
         """Creates a Mueller object directly from the normalized matrix $m = M/M_{00}$, and $M_{00}$.
 
         Parameters:
-            m (4x4 numpy.matrix): Mueller matrix
-            M00 (float): [0, 1] Mean transmission coefficient. Default: maximum possible (None).
-            global_phase (numpy.ndarray): Adds a global phase to the Stokes object. Default: 0.
+            m (numpy.ndarray): 4x4 or 4x4xN... normalized Mueller matrices.
+            M00 (float or numpy.ndarray): [0, 1] Mean transmission coefficient. If None, the maximum value that fulfills the passivity condition is used: M00 = 1 / (1 + max(D, P)). Default: None.
+            global_phase (numpy.ndarray): Adds a global phase to the Mueller object. Default: 0.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
 
         Returns:
             (Mueller): Created object.
         """
+        m = np.array(m)
+        if m.ndim < 2 or m.shape[:2] != (4, 4):
+            raise ValueError('m must be a 4x4 or 4x4xN... array, not {}.'.format(m.shape))
+        shape_m = m.shape[2:]
+        # Maximum M00 compatible with passivity
+        if M00 is None:
+            aux = Mueller().from_matrix(m.reshape(4, 4, -1))
+            D = aux.parameters.diattenuation(shape=False, out_number=False)
+            P = aux.parameters.polarizance(shape=False, out_number=False)
+            M00 = (1 / (1 + np.maximum(D, P))).reshape(shape_m)
+        M00 = np.array(M00)
         # Easy case, M00 is a number
-        if type(M00) in number_types:
-            M = m * M00
-            self.from_matrix(M,
-                             global_phase=global_phase,
-                             shape=shape,
-                             shape_like=shape_like)
-        # Complicated case, M00 is an array
+        if M00.size == 1:
+            M = m * M00.flatten()[0]
+        # M00 is an array: m may be a single matrix or have the same number of elements
+        elif m.ndim == 2:
+            M = m.reshape((4, 4) + (1, ) * M00.ndim) * M00
+        elif int(np.prod(shape_m)) == M00.size:
+            M = m * M00.reshape(shape_m)
         else:
-            # Check that the variables can be used
-            if m.size > 16 and m.size / 16 != M00.size:
-                raise ValueError(
-                    'M00 of {} elements is incompatible with m of {} elements'.
-                    format(M00.size, m.size / 16))
-            # Create the object as if the matrix were not normalized
-            self.from_matrix(M, shape=False)
-            components = self.parameters.components(shape=False)
-            # Denormalize
-            for ind in range(16):
-                components[ind] = components[ind] * M00
-            # Create the correct object
-            self.from_components(components,
-                                 global_phase=global_phase,
-                                 shape=shape,
-                                 shape_like=shape_like)
+            raise ValueError(
+                'M00 of {} elements is incompatible with m of {} elements'.
+                format(M00.size, int(np.prod(shape_m))))
+        self.from_matrix(M,
+                         global_phase=global_phase,
+                         shape=shape,
+                         shape_like=shape_like)
         return self
 
     def from_blocks(self,
@@ -1241,6 +1337,7 @@ class Mueller(Py_pol):
                     m=zero_m,
                     M00=1,
                     global_phase=default_phase,
+                    multiply_by_M00=True,
                     length=1,
                     shape_like=None,
                     shape=None):
@@ -1254,7 +1351,8 @@ class Mueller(Py_pol):
             Pv (numpy.ndarray): Polarizance vector 3xN array.
             m (numpy.ndarray): Small matrix m 3x3xN array.
             M00 (numpy.ndarray): Parameter of average intensity array of size N. Default: 1
-            global_phase (numpy.ndarray): Adds a global phase to the Stokes object. Default: 0.
+            global_phase (numpy.ndarray): Adds a global phase to the Mueller object. Default: 0.
+            multiply_by_M00 (bool): If True, Dv, Pv and m are the normalized blocks (M = M00 * [[1, Dv^T], [Pv, m]]), so they are multiplied by M00. If False, they are used as given. Default: True.
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -1270,7 +1368,7 @@ class Mueller(Py_pol):
             m,
             length=length,
             give_shape=True,
-            multiply_by_M00=True)
+            multiply_by_M00=multiply_by_M00)
         # Build the object
         components = [
             M00, Dv[0], Dv[1], Dv[2], Pv[0], m[0, 0], m[0, 1], m[0, 2],
@@ -1397,7 +1495,8 @@ class Mueller(Py_pol):
                 elem = elem * obj
                 # Save the trace as the new component
                 components += [
-                    np.array(elem.parameters.trace(shape=False), dtype=float)
+                    # Mij is real for a Hermitian H: discard the numerical imaginary part explicitly
+                    np.real(elem.parameters.trace(shape=False))
                 ]
         # Create the new object
         self.from_components(components, global_phase=global_phase)
@@ -1509,9 +1608,11 @@ class Mueller(Py_pol):
         components = [ref] + [0] * 4 + [ref] + \
             [0] * 4 + [-ref] + [0] * 4 + [-ref]
         self.from_components(components=components,
-                             global_phase=global_phase,
-                             shape=shape,
-                             shape_like=shape_like)
+                             global_phase=global_phase)
+        self.shape, _ = select_shape(self,
+                                     shape_var=new_shape,
+                                     shape_fun=shape,
+                                     shape_like=shape_like)
         self.no_rotation = True
         return self
 
@@ -1630,7 +1731,8 @@ class Mueller(Py_pol):
                 np.take(d, 1, axis=ind),
                 np.take(d, 2, axis=ind)
             ]
-        (d1, d2, d3), new_shape1 = prepare_variables(vars=d,
+        # Use a new list: prepare_variables modifies the list items
+        (d1, d2, d3), new_shape1 = prepare_variables(vars=list(d_list),
                                                      expand=[True] * 3,
                                                      length=length,
                                                      give_shape=True)
@@ -1639,7 +1741,8 @@ class Mueller(Py_pol):
         d3 = np.sqrt(d3.flatten())
         # Now, the states
         if isinstance(S, list):
-            S1, S2, S3 = S
+            # Copy them, as they are normalized later
+            S1, S2, S3 = [elem.copy() for elem in S]
         else:
             S1, S2, S3 = create_Stokes(N=3)
             sh = np.array(S.shape)
@@ -1704,6 +1807,7 @@ class Mueller(Py_pol):
                                  p2=0,
                                  azimuth=azimuth,
                                  global_phase=global_phase,
+                                 length=length,
                                  shape=shape,
                                  shape_like=shape_like)
         return self
@@ -1768,7 +1872,10 @@ class Mueller(Py_pol):
                              global_phase=global_phase,
                              length=length)
 
+        # Rotate keeping the global phase (as in Jones formalism, it is set after rotating)
+        global_phase_obj = self.global_phase
         self.rotate(azimuth)
+        self.global_phase = global_phase_obj
         self.shape, _ = select_shape(obj=self,
                                              shape_var=new_shape,
                                              shape_fun=shape,
@@ -1903,8 +2010,8 @@ class Mueller(Py_pol):
             give_shape=True)
         # Restrict parameter values to the correct interval
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
         # Calculate the diattenuation vector and M00
         cte = (Tmax - Tmin) / (Tmax + Tmin)
         cond = np.isnan(cte)
@@ -1972,8 +2079,8 @@ class Mueller(Py_pol):
             give_shape=True)
         # Restrict parameter values to the correct interval
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
         # Calculate diattenuation vector and M00
         cte = (Tmax - Tmin) / (Tmax + Tmin)
         cond = np.isnan(cte)
@@ -2042,10 +2149,10 @@ class Mueller(Py_pol):
         m2 = kron_axis(Dv, Dv, axis=0) * np.multiply.outer(
             np.ones((3, 3)), cte)
         m = m1 + m2
-        # This equation fails if d=0
+        # This equation fails if d=0: use the identity only in those cases
         cond = d < tol_default
         if np.any(cond):
-            m = np.array([np.eye(3)])
+            m[:, :, cond] = np.eye(3)[:, :, np.newaxis]
         # Now we have all the necessary blocks
         self.from_blocks(Dv,
                          Dv,
@@ -2096,7 +2203,10 @@ class Mueller(Py_pol):
                              length=length,
                              shape=shape,
                              shape_like=shape_like)
+        # Rotate keeping the global phase (as in Jones formalism, it is set after rotating)
+        global_phase_obj = self.global_phase
         self.rotate(azimuth)
+        self.global_phase = global_phase_obj
         return self
 
     # @_actualize_
@@ -2137,7 +2247,10 @@ class Mueller(Py_pol):
                              length=length,
                              shape=shape,
                              shape_like=shape_like)
+        # Rotate keeping the global phase (as in Jones formalism, it is set after rotating)
+        global_phase_obj = self.global_phase
         self.rotate(azimuth)
+        self.global_phase = global_phase_obj
         return self
 
     # @_actualize_
@@ -2222,9 +2335,9 @@ class Mueller(Py_pol):
         # Restrict parameter values to the correct interval
         azimuth[np.isnan(azimuth)] = 0  # Avoid nan values
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
-            R = put_in_limits(R, "Retardance")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
+            R = put_in_limits(R, "Retardance", out_number=False)
 
         # Calculate the normalized retardance vector
         Rv = np.array([
@@ -2282,7 +2395,7 @@ class Mueller(Py_pol):
         # Prepare variables
         R = R if R is not None else ret
         if force_limits:
-            R = put_in_limits(R, 'Retardance')
+            R = put_in_limits(R, 'Retardance', out_number=False)
         # Calculate the matrix components
         components = [1] + [0] * 4 + [1] + [0] * 4 + \
             [np.cos(R)] + [np.sin(R)] + [0] * 2 + [-np.sin(R)] + [np.cos(R)]
@@ -2292,7 +2405,10 @@ class Mueller(Py_pol):
                              length=length,
                              shape=shape,
                              shape_like=shape_like)
+        # Rotate keeping the global phase (as in Jones formalism, it is set after rotating)
+        global_phase_obj = self.global_phase
         self.rotate(azimuth)
+        self.global_phase = global_phase_obj
         return self
     
     def retarder_circular(self,
@@ -2370,8 +2486,8 @@ class Mueller(Py_pol):
                                                give_shape=True)
         # Restrict parameter values to the correct interval
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
         # Calculate the normalized retardance vector
         Rv = np.array([
             np.cos(2 * alpha),
@@ -2443,7 +2559,7 @@ class Mueller(Py_pol):
         else:
             # Normalized (Pauli) retardance vector
             if force_limits:
-                R = put_in_limits(R, 'Retardance')
+                R = put_in_limits(R, 'Retardance', out_number=False)
             norm = np.linalg.norm(Rv, axis=0)
             aux = np.multiply.outer(np.ones(3), norm)
             cond = (norm != 0) + (norm != 1)
@@ -2519,13 +2635,13 @@ class Mueller(Py_pol):
         """
         # Use field transmission coefficients
         if Tmax is None:
-            Tmax = p1**2
+            Tmax = np.array(p1)**2
         if Tmin is None:
-            Tmin = p2**2
+            Tmin = np.array(p2)**2
         R = R if R is not None else ret
         # Prepare variables
-        (p1, p2,
-         azimuth, R), new_shape = prepare_variables(vars=[p1, p2, azimuth, R],
+        (Tmax, Tmin,
+         azimuth, R), new_shape = prepare_variables(vars=[Tmax, Tmin, azimuth, R],
                                                  expand=[False, False, False, False],
                                                  length=length,
                                                  give_shape=True)
@@ -2541,7 +2657,10 @@ class Mueller(Py_pol):
                              global_phase=global_phase,
                              shape=shape,
                              shape_like=shape_like)
+        # Rotate keeping the global phase (as in Jones formalism, it is set after rotating)
+        global_phase_obj = self.global_phase
         self.rotate(azimuth)
+        self.global_phase = global_phase_obj
         self.shape, _ = select_shape(obj=self, shape_var=new_shape)
         return self
 
@@ -2584,25 +2703,30 @@ class Mueller(Py_pol):
             (Mueller): Created object.
         """
         if alpha is None or delay is None:
-            Jr = self.retarder_azimuth_ellipticity(
+            Jr = Mueller().retarder_azimuth_ellipticity(
                 azimuth=azimuth,
                 ellipticity=ellipticity,
                 ret=ret, R=R, length=length, shape_like=shape_like, shape=shape, force_limits=force_limits, global_phase=global_phase)
-            Jd = self.diattenuator_azimuth_ellipticity(
+            Jd = Mueller().diattenuator_azimuth_ellipticity(
                 azimuth=azimuth,
                 ellipticity=ellipticity,
                 p1=p1, p2=p2, Tmax=Tmax, Tmin=Tmin, force_limits=force_limits)
         else:
-            Jr = self.retarder_charac_angles(
+            Jr = Mueller().retarder_charac_angles(
                 alpha=alpha,
                 delay=delay,
                 ret=ret, R=R, length=length, shape_like=shape_like, shape=shape, force_limits=force_limits, global_phase=global_phase)
-            Jd = self.diattenuator_charac_angles(
+            Jd = Mueller().diattenuator_charac_angles(
                 alpha=alpha,
                 delay=delay,
                 p1=p1, p2=p2, Tmax=Tmax, Tmin=Tmin, force_limits=force_limits)
-            
-        return Jd * Jr
+        # Save the result in self (both elements are created in new objects)
+        result = Jd * Jr
+        name = self.name
+        self.from_matrix(result.M, global_phase=result.global_phase)
+        self.shape = result.shape
+        self.name = name
+        return self
 
     def diattenuator_retarder_azimuth_ellipticity(self,
                                                   p1=1,
@@ -2632,7 +2756,7 @@ class Mueller(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            force_limits (bool): If True, the values of azimuth and ellipticity (but not ret) are forced to be in the range [0,pi) and [-pi/4, pi/4] respectively. Default: False.
+            force_limits (bool): If True, the values of azimuth, ellipticity and ret are forced to be in the range [0,pi), [-pi/4, pi/4] and [0, pi] respectively. If False, ret is used as given (in a diattenuating retarder, retardances in (pi, 2*pi) give different elements than in [0, pi]). Default: False.
             R (float or None): Same as ret, overrides it if it is not None. Maintained for retrocompatibility. Default: None.
 
         Returns:
@@ -2651,10 +2775,9 @@ class Mueller(Py_pol):
                                                  length=length,
                                                  give_shape=True)
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
-            # Restrict retardance between 0 and 360 degrees
-            R = put_in_limits(R, "delay", out_number=False)
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
+            R = put_in_limits(R, "Retardance", out_number=False)
         # Create the two objects
         name = self.name
         E1 = Mueller().diattenuator_azimuth_ellipticity(p1=p1,
@@ -2664,12 +2787,6 @@ class Mueller(Py_pol):
                                             shape=shape,
                                             shape_like=shape_like,
                                             length=length)
-        # Orthogonal state for R > 180º
-        cond = R > np.pi
-        if np.any(cond) > 0:
-            R[cond] = 2*np.pi - R[cond]
-            azimuth[cond] = azimuth[cond] + np.pi/2
-            ellipticity[cond] = -ellipticity[cond]
 
         E2 = Mueller().retarder_azimuth_ellipticity(R=R,
                                         azimuth=azimuth,
@@ -2678,8 +2795,14 @@ class Mueller(Py_pol):
                                         shape=shape,
                                         shape_like=shape_like,
                                         length=length)
-        self = E1 * E2
+        # Save the result in self (rebinding self would leave the object unmodified)
+        result = E1 * E2
+        self.from_matrix(result.M, global_phase=result.global_phase)
         self.name = name
+        self.shape, _ = select_shape(self,
+                                     shape_var=new_shape,
+                                     shape_fun=shape,
+                                     shape_like=shape_like)
         return self
 
     def diattenuator_retarder_charac_angles(self,
@@ -2709,7 +2832,7 @@ class Mueller(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            force_limits (bool): If True, the values of alpha and delay (but not ret) are forced to be in the range [0, pi/2] and [0, 2*pi) respectively. Default: False.
+            force_limits (bool): If True, the values of alpha, delay and ret are forced to be in the range [0, pi/2], [0, 2*pi) and [0, pi] respectively. If False, ret is used as given (in a diattenuating retarder, retardances in (pi, 2*pi) give different elements than in [0, pi]). Default: False.
             R (float or None): Same as ret, overrides it if it is not None. Maintained for retrocompatibility. Default: None.
 
         Returns:
@@ -2728,10 +2851,9 @@ class Mueller(Py_pol):
                                                  length=length,
                                                  give_shape=True)
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
-        # Restrict retardance between 0 and 360 degrees
-        R = put_in_limits(R, "delay", out_number=False)
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
+            R = put_in_limits(R, "Retardance", out_number=False)
         # Create the two objects
         name = self.name
         E1 = Mueller().diattenuator_charac_angles(p1=p1,
@@ -2741,11 +2863,6 @@ class Mueller(Py_pol):
                                       shape=shape,
                                       shape_like=shape_like,
                                       length=length)
-        # Orthogonal state for R > 180º
-        cond = R > np.pi
-        if np.any(cond):
-            alpha[cond] = np.pi/2 - alpha[cond]
-            delay[cond] = delay[cond] + np.pi
         E2 = Mueller().retarder_charac_angles(R=R,
                                   alpha=alpha,
                                   delay=delay,
@@ -2753,8 +2870,14 @@ class Mueller(Py_pol):
                                   shape=shape,
                                   shape_like=shape_like,
                                   length=length)
-        self = E1 * E2
+        # Save the result in self (rebinding self would leave the object unmodified)
+        result = E1 * E2
+        self.from_matrix(result.M, global_phase=result.global_phase)
         self.name = name
+        self.shape, _ = select_shape(self,
+                                     shape_var=new_shape,
+                                     shape_fun=shape,
+                                     shape_like=shape_like)
         return self
     
     # @_actualize_
@@ -2852,7 +2975,7 @@ class Mueller(Py_pol):
                 R=R)
         else:
             # Complicated case: inhomogeneous case. It must be done from Jones
-            E = Jones_vector(self.name)
+            E = Jones_matrix(self.name)
             E.general_eigenstates(E1=E1,
                                   E2=E2,
                                   p1=p1,
@@ -3007,7 +3130,7 @@ class Parameters_Mueller(object):
                        verbose=verbose,
                        draw=draw)
         # Return
-        return components
+        return tuple(components)
 
     def mean_transmission(self,
                           out_number=True,
@@ -3072,7 +3195,7 @@ class Parameters_Mueller(object):
             draw (bool): If True and the object is a 1D or 2D, plot it. Default: False.
 
         Returns:
-            (numpy.ndarray or Stokes): Result.
+            (numpy.ndarray or Stokes): Result. 0D objects give a 3x1 array (same convention for the diattenuation, polarizance and retardance vectors).
         """
         # Extract components
         # TODO: No idea why deepcopy is required here
@@ -3128,7 +3251,7 @@ class Parameters_Mueller(object):
             draw (bool): If True and the object is a 1D or 2D, plot it. Default: False.
 
         Returns:
-            (numpy.ndarray): Result.
+            (numpy.ndarray): Result. 0D objects give a 3x1 array (same convention for the diattenuation, polarizance and retardance vectors).
         """
         # Extract components
         # TODO: No idea why deepcopy is required here
@@ -3333,19 +3456,30 @@ class Parameters_Mueller(object):
         return gp
 
     def inhomogeneity(self,
+                      non_pure='nan',
                       out_number=True,
                       shape_like=None,
                       shape=None,
                       verbose=False,
                       draw=False):
-        """Calculates the inhomogeneity parameter. This parameter is 0 for homogeneous optical elements and 1 for totally inhomogeneous (degenerate) elements.
+        r"""Calculates the inhomogeneity parameter. This parameter is 0 for homogeneous optical elements and 1 for totally inhomogeneous (degenerate) elements. It is defined for pure (non-depolarizing) Mueller matrices.
 
-        Note: The equation of the reference shows at least an incorrect result in the diattenuator retarders.
+        The equation (3.96) of the reference has two errata, corrected here (checked against the Jones expression of Lu and Chipman):
+
+        .. math:: \eta^{2}=\frac{4m_{00}-\left|T\right|^{2}-\left|T^{2}-4K\right|}{4m_{00}-\left|T\right|^{2}+\left|T^{2}-4K\right|}
+
+        .. math:: T=\frac{\textrm{tr}\mathbf{M}+m_{01}+m_{10}+i\left(m_{32}-m_{23}\right)}{\sqrt{2\left(m_{00}+m_{11}+m_{01}+m_{10}\right)}}
+
+        .. math:: K=\frac{m_{22}+m_{33}+i\left(m_{32}-m_{23}\right)}{2}-\frac{\left[m_{02}+m_{12}-i\left(m_{03}+m_{13}\right)\right]\left[m_{20}+m_{21}+i\left(m_{30}+m_{31}\right)\right]}{2\left(m_{00}+m_{11}+m_{01}+m_{10}\right)}
+
+        T and K are the trace and the determinant of the Jones matrix with the phase of its element t00 as reference. The reference uses i(m23 + m32) instead of i(m32 - m23) in T, and the fourth root of det(M) (which is abs(det(J)), without its phase) instead of K. If t00 = 0 (m00 + m11 + m01 + m10 = 0), the same equation is applied to the matrix expressed in another basis (y, 45 deg or circular), as the parameter is invariant under unitary similarity transformations.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
+            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119. Eq. (3.96) in the 2022 edition, pp 154.
+            "Homogeneous and inhomogeneous Jones matrices", S.Y. Lu and R.A. Chipman, J. Opt. Soc. Am. A/Vol. 11, No. 2 pp. 766 (1994)
 
         Parameters:
+            non_pure (str): What to do with non pure (depolarizing) matrices: 'nan' gives NaN; 'pure_warning' uses their pure part (see Mueller.purify) and raises a warning if some matrix is not pure; 'pure' uses their pure part without warning. Default: 'nan'.
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -3355,23 +3489,59 @@ class Parameters_Mueller(object):
         Returns:
             (numpy.ndarray or float): Result.
         """
-        # Calculate the components
-        c = self.components(shape=False, out_number=False)
-        det = self.det(shape=False, out_number=False)
-        tr = self.trace(shape=False, out_number=False)
-        # Calculate the parameter
-        cte = (tr + c[1] + c[4] + 1j * (c[11] + c[14])) / \
-            np.sqrt(2 * (c[0] + c[5] + c[1] + c[4]))
-        num = 4 * c[0] - np.abs(cte)**2 - np.abs(cte**2 - 4 * det**0.25)
-        den = 4 * c[0] - np.abs(cte)**2 + np.abs(cte**2 - 4 * det**0.25)
-        cond = np.abs(num) < tol_default
-        if np.any(cond):
-            num[cond] = 0  # Safety for -0 numeric error
-        eta = np.sqrt(num / den)
-        # Safety: 0/0 must be changed to 0
-        cond = (num < tol_default) and (den < tol_default)
-        if np.any(cond):
-            eta[cond] = 0
+        # Check which matrices are not pure
+        if non_pure not in ('nan', 'pure_warning', 'pure'):
+            raise ValueError(
+                "non_pure must be 'nan', 'pure_warning' or 'pure', not {}.".
+                format(non_pure))
+        PP = self.parent.parameters.polarimetric_purity(shape=False,
+                                                        out_number=False)
+        not_pure = ~(1 - PP <= tol_default)
+        M = self.parent.M
+        # Use the pure part of the non pure matrices if required
+        if np.any(not_pure) and non_pure != 'nan':
+            if non_pure == 'pure_warning':
+                warnings.warn(
+                    '{} of {} matrices of {} are not pure: the inhomogeneity of their pure part is calculated.'
+                    .format(np.sum(not_pure), not_pure.size, self.parent.name))
+            M = np.array(M, copy=True)
+            M[:, :, not_pure] = self.parent.purify(keep=True).M[:, :, not_pure]
+        # Orthogonal transformations that change the reference x to y, 45 deg and circular (used if t00 = 0)
+        transf = [
+            np.eye(4),
+            np.diag([1., -1., -1., 1.]),
+            np.array([[1., 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]]),
+            np.array([[1., 0, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0], [0, -1, 0, 0]])
+        ]
+        a, b, s = None, None, None
+        for A in transf:
+            m = np.einsum('ij,jkn,lk->iln', A, M, A)
+            s_k = m[0, 0] + m[0, 1] + m[1, 0] + m[1, 1]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                T = (m[0, 0] + m[1, 1] + m[2, 2] + m[3, 3] + m[0, 1] +
+                     m[1, 0] + 1j * (m[3, 2] - m[2, 3])) / np.sqrt(2 * s_k)
+                K = (m[2, 2] + m[3, 3] + 1j * (m[3, 2] - m[2, 3])) / 2 - (
+                    (m[0, 2] + m[1, 2]) - 1j * (m[0, 3] + m[1, 3])) * (
+                        (m[2, 0] + m[2, 1]) + 1j *
+                        (m[3, 0] + m[3, 1])) / (2 * s_k)
+                a_k = 4 * m[0, 0] - np.abs(T)**2
+                b_k = np.abs(T**2 - 4 * K)
+            # Keep the basis with the largest reference element
+            if s is None:
+                a, b, s = a_k, b_k, s_k
+            else:
+                cond = s_k > s
+                a = np.where(cond, a_k, a)
+                b = np.where(cond, b_k, b)
+                s = np.where(cond, s_k, s)
+        # Calculate the parameter. Matrices proportional to the identity (a = b = 0) are homogeneous
+        eta = np.zeros(a.shape, dtype=float)
+        cond = (a + b) > tol_default**2 * np.abs(M[0, 0])
+        eta[cond] = np.sqrt(
+            np.clip((a[cond] - b[cond]) / (a[cond] + b[cond]), 0, 1))
+        # The parameter is not defined for non pure matrices
+        if non_pure == 'nan':
+            eta[not_pure] = np.nan
         # If the result is a number and the user asks for it, return a float
         if out_number and eta.size == 1:
             eta = eta[0]
@@ -3818,7 +3988,10 @@ class Parameters_Mueller(object):
         PP = self.polarimetric_purity(out_number=out_number,
                                       shape=shape,
                                       shape_like=shape_like)
-        DI = sqrt(1. - PP**2)
+        # Clip to avoid NaN when PP is slightly larger than 1 (numerical errors)
+        DI = np.sqrt(np.clip(1. - PP**2, 0, None))
+        if out_number and np.size(DI) == 1:
+            DI = float(np.ravel(DI)[0])
         # Print the result if required
         if verbose or draw:
             heading = 'The depolarization index of {} is:'.format(
@@ -3997,8 +4170,10 @@ class Parameters_Mueller(object):
             verbose (bool): If True prints the parameter. Default: False.
             draw (bool): If True and the object is a 1D or 2D, plot it. Default: False.
 
+        Note: for R = 180 deg, r and -r describe the same element. In that case the retardance vector is calculated as the eigenvector of eigenvalue +1 of the symmetric matrix m = 2 r r^T - I, and its sign is chosen so that its first non-zero component is positive.
+
         Returns:
-            (numpy.ndarray): 3xN array of the result.
+            (numpy.ndarray): 3xN array of the result. 0D objects give a 3x1 array (same convention for the diattenuation, polarizance and retardance vectors).
         """
         # Extract the necessary parameters
         R = self.retardance(shape=False, out_number=False)
@@ -4026,15 +4201,19 @@ class Parameters_Mueller(object):
         # Particular case: R = 180º
         cond_P = R > 180 * degrees - tol_default
         if np.any(cond_P):
-            # This case is more tricky, we have to calculate Rv from its eigenstates (supposing that it is a pure retarder)
-            S1, _ = self.eigenstates(shape=False)
-            alpha, delay = S1.parameters.charac_angles(shape=False,
-                                                       out_number=False)
-            Rv[0, cond_P] = cte[cond_P] * np.cos(2 * alpha[cond_P])
-            Rv[1, cond_P] = cte[cond_P] * \
-                np.sin(2 * alpha[cond_P]) * np.cos(2 * delay[cond_P])
-            Rv[2, cond_P] = cte[cond_P] * \
-                np.sin(2 * alpha[cond_P]) * np.sin(2 * delay[cond_P])
+            # For R = 180 deg, m = 2 r r^T - I is symmetric and r is its
+            # eigenvector of eigenvalue +1 (the largest one)
+            mP = np.moveaxis(m[:, :, cond_P], -1, 0)
+            mP = (mP + np.transpose(mP, axes=(0, 2, 1))) / 2
+            _, vect = np.linalg.eigh(mP)
+            r = vect[:, :, -1].T
+            # r and -r give the same matrix: the sign is fixed so the first
+            # non-zero component is positive
+            nonzero = np.abs(r) > tol_default
+            first = np.argmax(nonzero, axis=0)
+            sign = np.sign(r[first, np.arange(r.shape[1])])
+            sign[sign == 0] = 1
+            Rv[:, cond_P] = cte[cond_P] * r * sign
         # Print the result if required
         if verbose or draw:
             # Extract the components
@@ -4199,7 +4378,7 @@ class Parameters_Mueller(object):
         _, vect = np.linalg.eig(M)
 
         # Reshape eigenvectors in pypol way
-        if ~vectors_as_matrix or verbose or draw:
+        if not vectors_as_matrix or verbose or draw:
             e1 = np.array(
                 [vect[:, 0, 0], vect[:, 1, 0], vect[:, 2, 0], vect[:, 3, 0]])
             e2 = np.array(
@@ -4257,8 +4436,14 @@ class Parameters_Mueller(object):
 
         # Return
         if vectors_as_matrix:
-            eigenvectors = vect
-        return eigenvectors
+            return vect
+        # Group the components of each eigenvector: e1, e2, e3, e4 with shape 4 x shape
+        eigenvectors = [
+            np.array(eigenvectors[4 * ind:4 * ind + 4]) for ind in range(4)
+        ]
+        if eigenvectors[0].size == 4:
+            eigenvectors = [np.reshape(e, 4) for e in eigenvectors]
+        return tuple(eigenvectors)
 
     def eigenstates(self,
                     shape_like=None,
@@ -4581,6 +4766,12 @@ class Analysis_Mueller(object):
         # Calculate angles
         azimuth, ellipticity = extract_azimuth_elipt(Dv, use_nan=False)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        # If the result is a number and the user asks for it, return a float
+        if out_number and np.size(azimuth) == 1:
+            azimuth, ellipticity, alpha, delay = [
+                float(np.ravel(x)[0])
+                for x in (azimuth, ellipticity, alpha, delay)
+            ]
         ang_D, title_ang = ([], [])
         if angles in ('ALL', 'All', 'all', 'CHARAC', 'Charac', 'charac'):
             ang_D += [alpha, delay]
@@ -4591,6 +4782,12 @@ class Analysis_Mueller(object):
 
         azimuth, ellipticity = extract_azimuth_elipt(Pv, use_nan=False)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        # If the result is a number and the user asks for it, return a float
+        if out_number and np.size(azimuth) == 1:
+            azimuth, ellipticity, alpha, delay = [
+                float(np.ravel(x)[0])
+                for x in (azimuth, ellipticity, alpha, delay)
+            ]
         ang_P = []
         if angles in ('ALL', 'All', 'all', 'CHARAC', 'Charac', 'charac'):
             ang_P += [alpha, delay]
@@ -4799,6 +4996,12 @@ class Analysis_Mueller(object):
         # Calculate angles
         azimuth, ellipticity = extract_azimuth_elipt(Dv, use_nan=False)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        # If the result is a number and the user asks for it, return a float
+        if out_number and np.size(azimuth) == 1:
+            azimuth, ellipticity, alpha, delay = [
+                float(np.ravel(x)[0])
+                for x in (azimuth, ellipticity, alpha, delay)
+            ]
         ang, title_ang = ([], [])
         if angles in ('ALL', 'All', 'all', 'CHARAC', 'Charac', 'charac'):
             ang += [alpha, delay]
@@ -4887,6 +5090,12 @@ class Analysis_Mueller(object):
         # Calculate angles
         azimuth, ellipticity = extract_azimuth_elipt(Pv)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        # If the result is a number and the user asks for it, return a float
+        if out_number and np.size(azimuth) == 1:
+            azimuth, ellipticity, alpha, delay = [
+                float(np.ravel(x)[0])
+                for x in (azimuth, ellipticity, alpha, delay)
+            ]
         ang, title_ang = ([], [])
         if angles in ('ALL', 'All', 'all', 'CHARAC', 'Charac', 'charac'):
             ang += [alpha, delay]
@@ -4956,6 +5165,12 @@ class Analysis_Mueller(object):
         # Calculate angles
         azimuth, ellipticity = extract_azimuth_elipt(Rv)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        # If the result is a number and the user asks for it, return a float
+        if out_number and np.size(azimuth) == 1:
+            azimuth, ellipticity, alpha, delay = [
+                float(np.ravel(x)[0])
+                for x in (azimuth, ellipticity, alpha, delay)
+            ]
         ang, title_ang = ([], [])
         if angles in ('ALL', 'All', 'all', 'CHARAC', 'Charac', 'charac'):
             ang += [alpha, delay]
@@ -4999,7 +5214,7 @@ class Analysis_Mueller(object):
             J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 226.
 
         Parameters:
-            Neig (int): Number of eigenvalues (1-3) of the covariant matrix to be made 0. Default: 3.
+            Neig (int): Number of eigenvalues (1-3) of the covariant matrix to be made 0 (the smallest ones). Neig = 3 gives the pure part of the Cloude decomposition (see Mueller.purify, which also keeps M00). Default: 3.
             keep (bool): If True, the original object won't be altered. Default: False.
 
         Returns:
@@ -5010,27 +5225,12 @@ class Analysis_Mueller(object):
             new_obj = self.parent.copy()
         else:
             new_obj = self.parent
-        old_shape = new_obj.shape
+        # Eigenvalues are sorted in ascending order: remove the Neig smallest
+        def rule(val):
+            val[:, :Neig] = 0
+            return val
 
-        # Calculate covariance matrix eigenvalues
-        new_obj.covariance_matrix()
-        val, vect = new_obj.parameters.eig(values_as_matrix=True,
-                                           vectors_as_matrix=True,
-                                           shape=False)
-        # Find the order of eigenvalues
-        order = np.argsort(val, axis=0)
-        # Make 0 the desired eigenvalues
-        val[order < Neig] = 0
-        # Recompose the matrix
-        H, diag, Ht = create_Mueller(N=3)
-        diag.from_components([val[0, :]] + 4 * [0] + [val[1, :]] + 4 * [0] +
-                             [val[2, :]] + 4 * [0] + [val[3, :]])
-        H.from_matrix(vect)
-        Ht.from_matrix(np.conj(np.transpose(vect, axes=(1, 0, 2))))
-        result = H * diag * Ht
-        new_obj.from_covariance(result, shape=old_shape)
-
-        return new_obj
+        return _filter_covariance_eigenvalues(new_obj, rule)
 
     # # Matrix filtering
 
@@ -5052,41 +5252,33 @@ class Analysis_Mueller(object):
             new_obj = self.parent.copy()
         else:
             new_obj = self.parent
-        old_shape = new_obj.shape
+        def rule(val):
+            val[val < threshold] = 0
+            return val
 
-        # Calculate covariance matrix eigenvalues
-        new_obj.covariance_matrix()
-        val, vect = new_obj.parameters.eig(values_as_matrix=True,
-                                           vectors_as_matrix=True,
-                                           shape=False)
-        # Make 0 the desired eigenvalues
-        val[val < threshold] = 0
-        # Recompose the matrix
-        H, diag, Ht = create_Mueller(N=3)
-        diag.from_components([val[0, :]] + 4 * [0] + [val[1, :]] + 4 * [0] +
-                             [val[2, :]] + 4 * [0] + [val[3, :]])
-        H.from_matrix(vect)
-        Ht.from_matrix(np.conj(np.transpose(vect, axes=(1, 0, 2))))
-        result = H * diag * Ht
-        new_obj.from_covariance(result, shape=old_shape)
-
-        return new_obj
+        return _filter_covariance_eigenvalues(new_obj, rule)
 
     def filter_physical_conditions(self,
                                    tol=tol_default_filter,
                                    ignore_cond=None,
-                                   keep=False,
-                                   _counter=0):
+                                   ignore_passivity=False,
+                                   keep=False):
         """Method that filters experimental errors by forcing the Mueller matrix to fulfill the conditions necessary for a matrix to be a real optical component.
 
+        The process is:
+
+        1. Condition 1: the imaginary part of the elements is removed.
+        2. Condition 8 (Cloude filtering): the Hermitian part of the covariance matrix is diagonalized (real eigenvalues), its negative eigenvalues are set to 0 and the Mueller matrix is reconstructed. The result is a sum of pure Mueller matrices, so conditions 2a, 3, 4, 6 and 7 are fulfilled too.
+        3. Passivity: if the maximum transmission M00 (1 + max(D, P)) is greater than 1 (conditions 5a and 5b), the matrix is divided by it. As the trace of the covariance matrix is M00, this also ensures conditions 2b and 8c.
+
         Parameters:
-            tol (float): Tolerance in equalities.
-            ignore_cond (list): Conditions to ignore. If False or None, no condition is ignored. Default: None.
-            keep (bool): If True, the object is updated to the filtered result. If false, a new fresh copy is created. Default: True.
-            _counter (int): Auxiliar variable that shouldn't be used when calling this function from outside.
+            tol (float): Tolerance in equalities. Default: tol_default_filter.
+            ignore_cond (list): Kept for compatibility. If it contains the conditions 2, 5 and 8 (indices 1, 4 and 7), which include the passivity conditions 2b, 5a, 5b and 8c, ignore_passivity is set to True. Default: None.
+            ignore_passivity (bool): If True, the passivity conditions are not considered (active media). Default: False.
+            keep (bool): If True, the original element is not updated. Default: False.
 
         Returns:
-            Mf (4x4 matrix): Filtered Mueller matrix.
+            (Mueller): Filtered Mueller matrix.
         """
         # Act differently if we want to keep self intact
         if keep:
@@ -5094,237 +5286,46 @@ class Analysis_Mueller(object):
         else:
             new_obj = self.parent
         old_shape = new_obj.shape
+        # Compatibility with ignore_cond
+        if ignore_cond not in (None, False) and all(
+                ind in ignore_cond for ind in (1, 4, 7)):
+            ignore_passivity = True
 
-        # Start by calculating if the object is physically realizable
-        cond, partial = new_obj.checks.is_physical(give_all=True,
-                                                   tol=tol,
-                                                   ignore_cond=ignore_cond,
-                                                   shape=False,
-                                                   out_number=False)
+        # Check if the object is physically realizable
+        cond = new_obj.checks.is_physical(tol=tol,
+                                          ignore_passivity=ignore_passivity,
+                                          shape=False,
+                                          out_number=False)
+        if np.all(cond):
+            return new_obj
+        # Condition 1: real elements
+        new_obj.M = np.real(new_obj.M)
 
-        # Act only if there is some violations or max numebr of iter is reached
-        if np.any(~cond) and _counter <= counter_max:
-            # Start by calculating the required information
-            comp = new_obj.parameters.components(shape=False, out_number=False)
-            D = new_obj.parameters.diattenuation(shape=False, out_number=False)
-            P = new_obj.parameters.polarizance(shape=False, out_number=False)
+        # Condition 8: covariance matrix with real non-negative eigenvalues
+        H = new_obj.covariance_matrix(keep=True)
+        h = np.moveaxis(H.M, -1, 0)
+        h = (h + np.conj(np.transpose(h, axes=(0, 2, 1)))) / 2
+        val, vect = np.linalg.eigh(h)
+        val = np.clip(val, 0, None)
+        h = (vect * val[:, np.newaxis, :]) @ np.conj(
+            np.transpose(vect, axes=(0, 2, 1)))
+        H.from_matrix(np.moveaxis(h, 0, -1))
+        M = Mueller().from_covariance(H).M
+        M = np.real(M)
 
-            # Now solve the conditions one by one. However, in order to avoid problems, once we have acted in one matrix of the object, we won't modify it again until next iterations, except if the conditions are complementary
-            used = np.zeros(new_obj.size, dtype=bool)
+        # Passivity (conditions 5a and 5b, which ensure 2b and 8c)
+        if not ignore_passivity:
+            M00 = M[0, 0, :]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                D = np.where(M00 > 0, np.linalg.norm(M[0, 1:, :], axis=0) / M00, 0)
+                P = np.where(M00 > 0, np.linalg.norm(M[1:, 0, :], axis=0) / M00, 0)
+            Tmax = M00 * (1 + np.maximum(D, P))
+            factor = np.maximum(Tmax, 1)
+            M = M / factor[np.newaxis, np.newaxis, :]
 
-            # Condition 1: Elements must be real
-            cond = ~partial[0]
-            if np.any(cond):
-                for ind, elem in enumerate(comp):
-                    comp[ind] = np.array(elem, dtype=float)
-                used = used + ~partial[0]
-
-            # Condition 2a: M00 must be greater than 0
-            cond = ~partial[1]
-            if np.any(cond):
-                comp[0][cond] = 0
-                used = used + cond
-
-            # Condition 2b: M00 must be lower than 1
-            cond = ~partial[2]
-            if np.any(cond):
-                M00 = comp[0][cond]
-                for ind, elem in enumerate(comp):
-                    comp[ind][cond] = comp[ind][cond] / M00
-                used = used + cond
-
-            # Condition 3: All elements must be lower than M00
-            cond = ~partial[3]
-            if np.any(cond):
-                M00 = comp[0]
-                for ind, elem in enumerate(comp):
-                    cond2 = np.abs(comp[ind]) > M00
-                    comp[ind][cond * cond2] = np.sign(
-                        comp[ind][cond * cond2]) * M00[cond2]
-                used = used + cond
-
-            # Condition 4a: Diattenuation can't be greater than 1
-            cond = ~partial[4] * ~used
-            if np.any(cond):
-                comp[1][cond] = comp[1][cond] / D[cond]
-                comp[2][cond] = comp[2][cond] / D[cond]
-                comp[3][cond] = comp[3][cond] / D[cond]
-                used = used + cond
-
-            # Condition 4b: Polarizance can't be greater than 1
-            cond = ~partial[5] * ~used
-            if np.any(cond):
-                comp[4][cond] = comp[4][cond] / P[cond]
-                comp[8][cond] = comp[8][cond] / P[cond]
-                comp[12][cond] = comp[12][cond] / P[cond]
-                used = used + cond
-
-            # Condition 5a: Total transmission can't be greater than 1
-            cond = ~partial[6] * ~used
-            if np.any(cond):
-                aux = 1 / comp[0][cond] - 1
-                comp[1][cond] = comp[1][cond] * aux
-                comp[2][cond] = comp[2][cond] * aux
-                comp[3][cond] = comp[3][cond] * aux
-                used = used + cond
-
-            # Condition 5b: Total reciproc transmission can't be greater than 1
-            cond = ~partial[7] * ~used
-            if np.any(cond):
-                aux = 1 / comp[0][cond] - 1
-                comp[4][cond] = comp[4][cond] * aux
-                comp[8][cond] = comp[8][cond] * aux
-                comp[12][cond] = comp[12][cond] * aux
-                used = used + cond
-
-            # Condition 6: Tr(M*M^T) <= 4*M00. Leave away M00, P and D components, as they should be fixed now
-            cond = ~partial[8] * ~used
-            if np.any(cond):
-                # Leave away M00, P and D components
-                cte1 = 2 * (comp[1][cond] * comp[4][cond] + comp[2][cond] *
-                            comp[8][cond] + comp[3][cond] * comp[12][cond])
-                cte2 = comp[5][cond]**2 + comp[10][cond]**2 + comp[15][
-                    cond]**2 + 2 * (comp[6][cond] * comp[9][cond] +
-                                    comp[7][cond] * comp[13][cond] +
-                                    comp[11][cond] * comp[14][cond])
-                aux = np.sqrt((3 * comp[0][cond]**2 - cte1) / cte2)
-                for ind, elem in enumerate(comp):
-                    if not ind in (0, 1, 2, 3, 4, 8, 12):
-                        comp[ind][cond] = comp[ind][cond] * aux
-                used = used + cond
-
-            # Cond 7a: Condition in m matrix
-            cond = ~partial[9] * ~used
-            if np.any(cond):
-                M00 = comp[0][cond]
-                # Calculate the row weights and signs
-                k1 = comp[5][cond] + comp[6][cond] + comp[7][cond]
-                k2 = comp[9][cond] + comp[10][cond] + comp[11][cond]
-                k3 = comp[13][cond] + comp[14][cond] + comp[15][cond]
-                s1 = np.sign(1 - k1 / (M00 * D[cond]))
-                s2 = np.sign(1 - k2 / (M00 * D[cond]))
-                s3 = np.sign(1 - k3 / (M00 * D[cond]))
-                kT = np.abs(k1) + np.abs(k2) + np.abs(k3)
-                # Fix
-                cond2 = (k1 != 0) * (comp[1][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k1[cond2]) * (
-                        1 - s1[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[1][cond][cond2] * k1[cond2] / kT[cond2])))
-                    comp[5][cond][cond2] *= aux
-                    comp[6][cond][cond2] *= aux
-                    comp[7][cond][cond2] *= aux
-
-                cond2 = (k2 != 0) * (comp[2][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k2[cond2]) * (
-                        1 - s2[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[2][cond][cond2] * k2[cond2] / kT[cond2])))
-                    comp[9][cond][cond2] *= aux
-                    comp[10][cond][cond2] *= aux
-                    comp[11][cond][cond2] *= aux
-
-                cond2 = (k3 != 0) * (comp[3][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k3[cond2]) * (
-                        1 - s3[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[3][cond][cond2] * k3[cond2] / kT[cond2])))
-                    comp[13][cond][cond2] *= aux
-                    comp[14][cond][cond2] *= aux
-                    comp[15][cond][cond2] *= aux
-                used = used + cond
-
-            # Cond 7b: Condition in reciprocal m matrix
-            cond = ~partial[10] * ~used
-            if np.any(cond):
-                M00 = comp[0][cond]
-                # Calculate the row weights and signs
-                k1 = comp[5][cond] + comp[9][cond] + comp[13][cond]
-                k2 = comp[6][cond] + comp[10][cond] + comp[14][cond]
-                k3 = comp[7][cond] + comp[11][cond] + comp[15][cond]
-                s1 = np.sign(1 - k1 / (M00 * P[cond]))
-                s2 = np.sign(1 - k2 / (M00 * P[cond]))
-                s3 = np.sign(1 - k3 / (M00 * P[cond]))
-                kT = np.abs(k1) + np.abs(k2) + np.abs(k3)
-                # Fix
-                cond2 = (k1 != 0) * (comp[4][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k1[cond2]) * (
-                        1 - s1[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[4][cond][cond2] * k1[cond2] / kT[cond2])))
-                    comp[5][cond][cond2] *= aux
-                    comp[9][cond][cond2] *= aux
-                    comp[13][cond][cond2] *= aux
-
-                cond2 = (k2 != 0) * (comp[2][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k2[cond2]) * (
-                        1 - s2[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[7][cond][cond2] * k2[cond2] / kT[cond2])))
-                    comp[6][cond][cond2] *= aux
-                    comp[10][cond][cond2] *= aux
-                    comp[14][cond][cond2] *= aux
-
-                cond2 = (k3 != 0) * (comp[3][cond] != 0)
-                if np.any(cond2):
-                    aux = (M00[cond2] * D[cond][cond2] / k3[cond2]) * (
-                        1 - s3[cond2] * M00[cond2] * (1 - D[cond][cond2]) /
-                        (np.abs(comp[10][cond][cond2] * k3[cond2] / kT[cond2]))
-                    )
-                    comp[7][cond][cond2] *= aux
-                    comp[11][cond][cond2] *= aux
-                    comp[15][cond][cond2] *= aux
-                used = used + cond
-
-            # Cond 8: Conditions in the eigenvalues of the covariance matrix
-            cond = (~partial[11] + ~partial[12] + ~partial[13]) * ~used
-            if np.any(cond):
-                # Calculate the covariance matrix and its eigenvalues
-                obj = new_obj.covariance_matrix(keep=True)
-                val, vect = obj.parameters.eig(values_as_matrix=True,
-                                               vectors_as_matrix=True,
-                                               shape=False)
-
-                # Condition 8a: Eigenvalues must be real
-                cond2 = ~partial[11] * ~used
-                if np.any(cond2):
-                    val = np.real(val)
-                used = used + cond2
-
-                # Condition 8a: Eigenvalues must be greater than 0
-                cond2 = ~partial[12] * ~used
-                if np.any(cond2):
-                    val[val < 0] = 0
-
-                # Condition 8a: Eigenvalues must be lower than 1
-                cond2 = ~partial[13] * ~used
-                if np.any(cond2):
-                    val[val > 1] = 1
-
-                # Now, lets merge the fix in the last condition with the rest
-                H, diag, Ht = create_Mueller(N=3)
-                diag.from_components([val[0, :]] + 4 * [0] + [val[1, :]] +
-                                     4 * [0] + [val[2, :]] + 4 * [0] +
-                                     [val[3, :]])
-                H.from_matrix(vect)
-                Ht.from_matrix(np.conj(np.transpose(vect, axes=(1, 0, 2))))
-                result = H * diag * Ht
-                result.from_covariance(result)
-                comp2 = result.parameters.components(shape=False,
-                                                     out_number=False)
-                for ind, elem in enumerate(comp2):
-                    comp[ind][cond] = elem[cond]
-
-            # Finally, use the corrected values
-            new_obj.from_components(comp, shape=old_shape)
-
-            # Call again this function to solve all the problems iteratively through recurrence
-            new_obj.analysis.filter_physical_conditions(
-                tol=tol,
-                ignore_cond=ignore_cond,
-                keep=keep,
-                _counter=_counter + 1)
-
+        # Use the filtered values only in the matrices that were not physical
+        new_obj.M[:, :, ~cond] = M[:, :, ~cond]
+        new_obj.shape = old_shape
         return new_obj
 
     ####################################################################
@@ -5452,13 +5453,18 @@ class Analysis_Mueller(object):
         Mr.name = 'Retarder of ' + self.parent.name
 
         # Set the global phases
-        if self.parent.global_phase is not None:
-            Md.set_global_phase(self.parent.global_phase / 2,
-                                shape=shape,
-                                shape_like=shape_like)
-            Mr.set_global_phase(self.parent.global_phase / 2,
-                                shape=shape,
-                                shape_like=shape_like)
+        # (set directly: set_global_phase would take the 1D shape of the
+        # flat global_phase array)
+        new_shape, _ = select_shape(obj=self.parent,
+                                    shape_fun=shape,
+                                    shape_like=shape_like)
+        for obj in (Md, Mr):
+            if self.parent.global_phase is None:
+                obj.global_phase = None
+            else:
+                obj.global_phase = np.array(self.parent.global_phase / 2,
+                                            dtype=float).flatten()
+            obj.shape = new_shape
 
         # Information dictionary and visualization
         if give_all or verbose or draw:
@@ -5508,8 +5514,10 @@ class Analysis_Mueller(object):
                 shape=shape, shape_like=shape_like) - Mrec.parameters.matrix(
                     shape=shape, shape_like=shape_like)
             error = np.linalg.norm(error, axis=(0, 1)) / 16
-            if ~out_number and self.parent.size > 1:
-                error = np.array([error])
+            # If the result is a number and the user asks for it, return a float
+            error = np.array(error)
+            if out_number and error.size == 1:
+                error = float(error.flatten()[0])
             parameters['Error'] = error
             if verbose or draw:
                 heading = '{} decomposition mean square error:'.format(
@@ -6249,6 +6257,7 @@ class Check_Mueller(object):
                     tol=tol_default,
                     give_all=False,
                     ignore_cond=None,
+                    ignore_passivity=False,
                     out_number=True,
                     shape_like=None,
                     shape=None,
@@ -6265,8 +6274,8 @@ class Check_Mueller(object):
         5a. $M_{00} (1 + D) \leq 1$ (except in active media).
         5b. $M_{00} (1 + P) \leq 1$ (except in active media).
         6. $Tr(M*M^T)\leq 4(M_{00})^2$.
-        7a. $M_{00}^{2}\left(1-D\right)^{2}\geq\mathop{\sum_{i=1}^{3}M_{0i}^{2}\left(1-\sum_{j=1}^{3}\frac{M_{ij}}{M_{00}D}\right)}^{2}$.
-        7b. $M_{00}^{2}\left(1-P\right)^{2}\geq\mathop{\sum_{i=1}^{3}M_{i0}^{2}\left(1-\sum_{j=1}^{3}\frac{M_{ji}}{M_{00}P}\right)}^{2}$.
+        7a. $M_{00}^{2}\left(1-D\right)^{2}\geq\sum_{i=1}^{3}\left(M_{i0}-\sum_{j=1}^{3}M_{ij}\frac{M_{0j}}{M_{00}D}\right)^{2}$ (the output of the totally polarized state with minimum transmission must be physical). If D = 0, the fraction is replaced by 0.
+        7b. $M_{00}^{2}\left(1-P\right)^{2}\geq\sum_{i=1}^{3}\left(M_{0i}-\sum_{j=1}^{3}M_{ji}\frac{M_{j0}}{M_{00}P}\right)^{2}$ (same for the transposed matrix). If P = 0, the fraction is replaced by 0.
         8a. $\lambda_{i}\in\mathbb{R}$
         8b. $\lambda_{i}  \geq  0$.
         8c. $\lambda_{i}  \leq  1$ (except in active media).
@@ -6280,7 +6289,8 @@ class Check_Mueller(object):
         Parameters:
             tol (float): Tolerance in conditions. Default: tol_default.
             give_all (bool): If True, the method also gives a list with the individual conditions. Default: False.
-            ignore_cond (list): Conditions to ignore. If False or None, no condition is ignored. Default: None.
+            ignore_cond (list): Conditions to ignore (indices 0 to 7 for conditions 1 to 8). If False or None, no condition is ignored. Default: None.
+            ignore_passivity (bool): If True, the passivity conditions (2b, 5a, 5b and 8c) are not considered (active media). Default: False.
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -6364,32 +6374,33 @@ class Check_Mueller(object):
             cond_6 = np.ones_like(D, dtype=bool)
 
         if use_cond[6]:
-            aux1 = M00**2 + (1 - D)**2
-            aux2 = (comp[1]**2 * (1 - (comp[5] + comp[6] + comp[7]) /
-                                  (M00 * D))**2 + comp[2]**2 *
-                    (1 - (comp[9] + comp[10] + comp[11]) / (M00 * D))**2 +
-                    comp[3]**2 * (1 - (comp[13] + comp[14] + comp[15]) /
-                                  (M00 * D))**2)
-            cond_7a = aux1 >= aux2
-            aux1 = M00**2 + (1 - P)**2
-            aux2 = (comp[4]**2 * (1 - (comp[5] + comp[9] + comp[13]) /
-                                  (M00 * P))**2 + comp[8]**2 *
-                    (1 - (comp[6] + comp[10] + comp[14]) / (M00 * P))**2 +
-                    comp[12]**2 * (1 - (comp[7] + comp[11] + comp[15]) /
-                                   (M00 * P))**2)
-            cond_7b = aux1 >= aux2
+            # The totally polarized state with minimum transmission, (1, -D_unit), must give a physical output. Same for the transposed matrix and the polarizance. If D (or P) is 0, the unit vector is not defined and the condition reduces to condition 4.
+            m = np.array([[comp[5], comp[6], comp[7]],
+                          [comp[9], comp[10], comp[11]],
+                          [comp[13], comp[14], comp[15]]])
+            Dv = np.array([comp[1], comp[2], comp[3]])
+            Pv = np.array([comp[4], comp[8], comp[12]])
+            with np.errstate(divide='ignore', invalid='ignore'):
+                D_unit = np.where(D > tol, Dv / (M00 * D), 0)
+                P_unit = np.where(P > tol, Pv / (M00 * P), 0)
+            aux1 = M00**2 * (1 - D)**2
+            aux2 = np.sum((Pv - np.einsum('ij...,j...->i...', m, D_unit))**2,
+                          axis=0)
+            cond_7a = aux1 + tol >= aux2
+            aux1 = M00**2 * (1 - P)**2
+            aux2 = np.sum((Dv - np.einsum('ji...,j...->i...', m, P_unit))**2,
+                          axis=0)
+            cond_7b = aux1 + tol >= aux2
         else:
             cond_7a = np.ones_like(D, dtype=bool)
-            cond_7b = cond_5a
+            cond_7b = cond_7a
 
         if use_cond[7]:
             cond_8a = np.ones_like(D, dtype=bool)
             cond_8b = np.ones_like(D, dtype=bool)
             cond_8c = np.ones_like(D, dtype=bool)
             for elem in vals:
-                # print('elements', elem)
                 cond_8a *= np.abs(np.imag(elem)) < tol
-                # print('result', cond_8a)
                 cond_8b *= elem >= -tol
                 cond_8c *= elem <= 1 + tol
         else:
@@ -6398,6 +6409,10 @@ class Check_Mueller(object):
             cond_8c = cond_8a
 
         # Merge de conditions and multiply
+        # Ignore the passivity conditions if required
+        if ignore_passivity:
+            ones = np.ones_like(D, dtype=bool)
+            cond_2b, cond_5a, cond_5b, cond_8c = ones, ones, ones, ones
         cond_partial = [
             cond_1, cond_2a, cond_2b, cond_3, cond_4a, cond_4b, cond_5a,
             cond_5b, cond_6, cond_7a, cond_7b, cond_8a, cond_8b, cond_8c
@@ -6406,11 +6421,9 @@ class Check_Mueller(object):
         cond = np.ones_like(D, dtype=bool)
         for elem in cond_partial:
             cond *= elem
-            # If the result is a number and the user asks for it, return a float
-            if out_number and elem.size == 1:
-                elem = elem[0]
-        if out_number and cond.size == 1:
-            cond = cond[0]
+        # If the result is a number and the user asks for it, return a bool
+        cond_partial = _bool_out(cond_partial, out_number)
+        cond = _bool_out([cond], out_number)[0]
 
         # Print the result if required
         if verbose or draw:
@@ -6462,6 +6475,7 @@ class Check_Mueller(object):
                                                         shape_like=shape_like,
                                                         out_number=out_number)
         cond = 1 - PP <= tol_default
+        cond = _bool_out([cond], out_number)[0]
         # Print the result if required
         if verbose or draw:
             heading = '{} is pure (non-depolarizing):'.format(self.parent.name)
@@ -6496,6 +6510,7 @@ class Check_Mueller(object):
                                                         shape_like=shape_like,
                                                         out_number=out_number)
         cond = 1 - PP <= tol_default
+        cond = _bool_out([cond], out_number)[0]
         # Print the result if required
         if verbose or draw:
             heading = '{} is pure (non-depolarizing):'.format(self.parent.name)
@@ -6508,6 +6523,7 @@ class Check_Mueller(object):
         return cond
 
     def is_homogeneous(self,
+                       non_pure='false',
                        out_number=True,
                        shape_like=None,
                        shape=None,
@@ -6519,6 +6535,7 @@ class Check_Mueller(object):
             J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
 
         Parameters:
+            non_pure (str): What to do with non pure (depolarizing) matrices: 'nan' gives NaN (the result is then a float array with 1, 0 or NaN); 'false' gives False; 'pure_warning' or 'pure' use their pure part (see Mueller.purify), with or without warning. Default: 'false'.
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -6529,10 +6546,23 @@ class Check_Mueller(object):
             (numpy.ndarray or bool): Result.
         """
         # Calculate the parameters
-        par = self.parent.parameters.inhomogeneity(shape=shape,
-                                                   shape_like=shape_like,
-                                                   out_number=out_number)
+        if non_pure not in ('nan', 'false', 'pure_warning', 'pure'):
+            raise ValueError(
+                "non_pure must be 'nan', 'false', 'pure_warning' or 'pure', not {}."
+                .format(non_pure))
+        par = self.parent.parameters.inhomogeneity(
+            non_pure='nan' if non_pure == 'false' else non_pure,
+            shape=shape,
+            shape_like=shape_like,
+            out_number=False)
+        not_pure = np.isnan(par)
         cond = par <= tol_default
+        if non_pure == 'nan' and np.any(not_pure):
+            cond = np.array(cond, dtype=float)
+            cond[not_pure] = np.nan
+        if out_number and np.size(cond) == 1:
+            cond = np.array(cond).flatten()[0]
+            cond = float(cond) if non_pure == 'nan' and np.isnan(cond) else bool(cond)
         # Print the result if required
         if verbose or draw:
             heading = '{} is homogeneous:'.format(self.parent.name)
@@ -6593,7 +6623,6 @@ class Check_Mueller(object):
         # Unitary
         obj_T = self.parent.transpose(keep=True)
         obj_inv = self.parent.inverse(keep=True)
-        obj = obj_T - obj_inv
         cond5 = norm_1a = obj_error(obj_T,
                                     obj_inv,
                                     shape=shape,
@@ -6607,6 +6636,8 @@ class Check_Mueller(object):
                                       obj=self.parent)
         cond = cond1 * cond2 * cond3 * cond4 * cond5
 
+        cond, cond1, cond2, cond3, cond4, cond5 = _bool_out(
+            [cond, cond1, cond2, cond3, cond4, cond5], out_number)
         # Print the result if required
         if verbose or draw:
             if give_all:
@@ -6691,6 +6722,8 @@ class Check_Mueller(object):
         # Total condition
         cond = cond1 * cond2 * cond3 * cond4 * cond5
 
+        cond, cond1, cond2, cond3, cond4, cond5 = _bool_out(
+            [cond, cond1, cond2, cond3, cond4, cond5], out_number)
         # Print the result if required
         if verbose or draw:
             if give_all:
@@ -6740,7 +6773,9 @@ class Check_Mueller(object):
             cond (numpy.ndarray or bool): Result.
             partial_conditions (list): List with the partial conditions.
         """
-        return self.transpose(keep=True).is_diattenuator(*args, **kwargs)
+        # Transpose the matrix (the Mueller object is self.parent): diattenuation and polarizance vectors are not equal in general
+        return self.parent.transpose(keep=True).checks.is_diattenuator(
+            *args, **kwargs)
 
     def is_depolarizer(self,
                        give_all=False,
@@ -6788,7 +6823,9 @@ class Check_Mueller(object):
                                       obj=self.parent)
         # Total condition
         cond = cond1 * cond2 * cond3
-        # Draw
+        cond, cond1, cond2, cond3 = _bool_out([cond, cond1, cond2, cond3],
+                                              out_number)
+        # Print the result if required
         if verbose or draw:
             if give_all:
                 cond_plot = [cond, cond1, cond2, cond3]
@@ -6834,7 +6871,8 @@ class Check_Mueller(object):
         par = self.parent.parameters.det(shape=shape,
                                          shape_like=shape_like,
                                          out_number=out_number)
-        cond = par <= tol_default
+        cond = np.abs(par) <= tol_default
+        cond = _bool_out([cond], out_number)[0]
         # Print the result if required
         if verbose or draw:
             heading = '{} is singular:'.format(self.parent.name)
@@ -6877,6 +6915,7 @@ class Check_Mueller(object):
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        cond = _bool_out([cond], out_number)[0]
         # Print the result if required
         if verbose or draw:
             heading = '{} is symmetric:'.format(self.parent.name)
@@ -6904,19 +6943,30 @@ class Check_Mueller(object):
         Returns:
             (numpy.ndarray or bool): Result.
         """
+        # Jones vectors are transformed to Stokes
+        if getattr(S, 'type', None) == 'Jones_vector':
+            S = Stokes().from_Jones(S)
+        elif getattr(S, 'type', None) != 'Stokes':
+            raise ValueError('S must be a Stokes or Jones_vector object, not {}.'.format(type(S)))
         # Multiply
         Sout = self.parent * S
-        # Check if S and Sout are proportional
-        prop = Sout.M[0,:] / S.M[0,:]
-        cond1 = np.abs(Sout.M[1,:] / S.M[1,:] - prop) < tol_default
-        cond2 = np.abs(Sout.M[2,:] / S.M[2,:] - prop) < tol_default
-        cond3 = np.abs(Sout.M[3,:] / S.M[3,:] - prop) < tol_default
-        cond = cond1 * cond2 * cond3
+        # Check if S and Sout are proportional: Sout = k * S, with the k that
+        # minimizes the error (no division by the components of S)
+        s_in = np.real(S.M)
+        s_out = np.real(Sout.M)
+        if s_in.shape[1] != s_out.shape[1]:
+            s_in = np.broadcast_to(s_in, s_out.shape)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            k = np.sum(s_out * s_in, axis=0) / np.sum(s_in**2, axis=0)
+        k = np.where(np.isfinite(k), k, 0)
+        error = np.linalg.norm(s_out - k * s_in, axis=0)
+        cond = error < tol_default * np.maximum(1, np.linalg.norm(s_in, axis=0))
         # Reshape if neccessary
         cond = reshape([cond],
               shape_like=shape_like,
               shape_fun=shape,
               obj=self.parent)
+        cond = _bool_out([cond], out_number)[0]
         # Print the result if required
         if verbose or draw:
            heading = '{} is an eigenstate of {}:'.format(S.name, self.parent.name)

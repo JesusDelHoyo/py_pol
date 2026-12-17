@@ -543,6 +543,8 @@ def draw_poincare(S,
     # Figure and figure options
     add_auxiliar = False
     if fig is None:
+        # Plotly requires Python ints (shapes may contain numpy ints)
+        Nrows, Ncolumns = int(Nrows), int(Ncolumns)
         specs = [[{'type': 'surface'}] * Ncolumns] * Nrows
         fig = make_subplots(rows=Nrows, cols=Ncolumns, specs=specs)
         add_auxiliar = True

@@ -245,15 +245,17 @@ class Py_pol(object):
             # Get the data in an ordered way from any shape
             if isinstance(elem, (np.ndarray, tuple, list)):
                 Saux.from_matrix(elem)
+                Maux = Saux.M
             elif self.type == elem.type:
-                Saux = elem
+                # Do not rebind Saux, so the objects of the list are never modified
+                Maux = elem.M
             else:
                 raise ValueError("New element of type {} can't be added to an object of type {}.".format(elem.type, self.type))
             # Concatenate
             if ind == 0:
-                M = Saux.M
+                M = Maux
             else:
-                M = np.hstack((M, Saux.M))
+                M = np.concatenate((M, Maux), axis=-1)
 
 
         # # Preallocate memory
@@ -332,6 +334,7 @@ class Py_pol(object):
             (Py_pol): Modified object.
         """
         # Act differently if we want to keep self intact
+        old_shape = self.shape
         if keep:
             new_obj = self.copy()
         else:
@@ -343,7 +346,8 @@ class Py_pol(object):
             new_obj.from_list(new_list)
         else:
             # Divide in components
-            components = new_obj.parameters.components()
+            # components() returns a tuple: transform it into a list to modify it
+            components = list(new_obj.parameters.components())
             # Flip each one individually
             for ind in range(len(components)):
                 components[ind] = np.flip(components[ind], axis=axis)
@@ -352,7 +356,7 @@ class Py_pol(object):
         # End operations
         if change_name:
             new_obj.name = 'Flip of ' + new_obj.name
-        new_obj.shape = self.shape
+        new_obj.shape = old_shape
         return new_obj
 
     def stretch(self, length, keep=options["keep"]):
@@ -373,7 +377,8 @@ class Py_pol(object):
         # Act only if neccessary
         if new_obj.size == 1 and length > 1:
             # Get components
-            components = new_obj.parameters.components(out_number=True)
+            # components() returns a tuple: transform it into a list to modify it
+            components = list(new_obj.parameters.components(out_number=True))
             for ind in range(len(components)):
                 components[ind] = components[ind] * np.ones(length)
             # Use them to create the new object

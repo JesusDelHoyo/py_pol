@@ -8,7 +8,7 @@ authors:
     given-names: Luis Miguel 
     orcid: https://orcid.org/0000-0003-1337-969X
 title: "Py_pol"
-version: 2.0.0
+version: 2.0.1
 identifiers:
   - type: doi
     value: 10.1117/12.2597163

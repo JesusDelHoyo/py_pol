@@ -295,7 +295,7 @@ class Jones_matrix(Py_pol):
             # Prepare variables
             new_self, new_other = expand_objects([self, other], copy=True)
             # print(new_self.M.shape, new_other.M.shape)
-            if other.type is 'Jones_vector':
+            if other.type == 'Jones_vector':
                 j3 = Jones_vector()
             else:
                 j3 = Jones_matrix()
@@ -578,7 +578,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Result.
@@ -589,9 +589,11 @@ class Jones_matrix(Py_pol):
         else:
             new_obj = self
         # Extract the components
+        old_shape = new_obj.shape
         J00, J01, J10, J11 = new_obj.transpose(
-            keep=True).parameters.components(shape=False)
+            keep=True).parameters.components(shape=False, out_number=False)
         new_obj.from_components((J00, -J01, -J10, J11))
+        new_obj.shape = old_shape
         # Add the global phase
         new_obj = new_obj.add_global_phase(global_phase,
                                            length=length,
@@ -617,7 +619,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Transpose of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -628,7 +630,9 @@ class Jones_matrix(Py_pol):
         else:
             new_obj = self
         # Caluclate inverse
+        old_shape = new_obj.shape
         new_obj.from_matrix(np.transpose(new_obj.M, axes=(1, 0, 2)))
+        new_obj.shape = old_shape
         # Add the global phase
         new_obj = new_obj.add_global_phase(global_phase,
                                            length=length,
@@ -654,7 +658,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Hermitian of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -665,7 +669,9 @@ class Jones_matrix(Py_pol):
         else:
             new_obj = self
         # Caluclate inverse
+        old_shape = new_obj.shape
         new_obj.from_matrix(np.conj(np.transpose(new_obj.M, axes=(1, 0, 2))))
+        new_obj.shape = old_shape
         # Add the global phase
         new_obj = new_obj.add_global_phase(global_phase,
                                            length=length,
@@ -691,7 +697,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Inverse of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -722,7 +728,7 @@ class Jones_matrix(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed.
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -759,7 +765,7 @@ class Jones_matrix(Py_pol):
                 M = np.sum(M, axis=tuple(axis))
         # Create the object and return it
         new_obj.from_matrix(M)
-        if change_names:
+        if change_name:
             new_obj.name = 'Sum of ' + new_obj.name
         return new_obj
 
@@ -769,7 +775,7 @@ class Jones_matrix(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the product is performed. If None, all matrices are multiplied.
             keep (bool): if True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Recip. of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Prod of at the beggining of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -836,7 +842,7 @@ class Jones_matrix(Py_pol):
                 M[ind_aux] = aux[1, 1]
         # Create the object and return it
         new_obj.from_matrix(M)
-        if change_names:
+        if change_name:
             new_obj.name = 'Prod of ' + new_obj.name
         return new_obj
 
@@ -977,11 +983,10 @@ class Jones_matrix(Py_pol):
             length=length,
             give_shape=True)
         # Add global Phase
-        if global_phase is not 0:
-            J00 = J00 * np.exp(1j * global_phase)
-            J01 = J01 * np.exp(1j * global_phase)
-            J10 = J10 * np.exp(1j * global_phase)
-            J11 = J11 * np.exp(1j * global_phase)
+        J00 = J00 * np.exp(1j * global_phase)
+        J01 = J01 * np.exp(1j * global_phase)
+        J10 = J10 * np.exp(1j * global_phase)
+        J11 = J11 * np.exp(1j * global_phase)
         # Store
         self.M = np.array([[J00, J01], [J10, J11]])
         self.no_rotation = False
@@ -1106,7 +1111,10 @@ class Jones_matrix(Py_pol):
         phase_00 = M.parameters.global_phase(shape=False, give_nan=False)
         phase_01 = np.arctan2(-M03 - M13, M02 + M12) + phase_00
         phase_10 = np.arctan2(M30 + M31, M20 + M21) + phase_00
-        phase_11 = np.arctan2(M32 + M23, M22 + M33) + phase_00
+        phase_11 = np.arctan2(M32 - M23, M22 + M33) + phase_00
+        # Keep the shape of the Mueller object if no other shape is given
+        if shape is None and shape_like is None:
+            shape = M.shape
         self.from_components(
             (J00 * np.exp(1j * phase_00), J01 * np.exp(1j * phase_01),
              J10 * np.exp(1j * phase_10), J11 * np.exp(1j * phase_11)),
@@ -1171,8 +1179,7 @@ class Jones_matrix(Py_pol):
                                                       length=length,
                                                       give_shape=True)
         # Add global Phase
-        if global_phase is not 0:
-            D = D * np.exp(1j * global_phase)
+        D = D * np.exp(1j * global_phase)
         # Calculate
         z = np.zeros_like(D)
         self.from_components((D, z, z, D))
@@ -1307,9 +1314,8 @@ class Jones_matrix(Py_pol):
             give_shape=True)
         z = np.zeros_like(p1)
         # Add global Phase
-        if global_phase is not 0:
-            p1 = p1 * np.exp(1j * global_phase)
-            p2 = p2 * np.exp(1j * global_phase)
+        p1 = p1 * np.exp(1j * global_phase)
+        p2 = p2 * np.exp(1j * global_phase)
         # Create the object
         self.M = np.array([[p1, z], [z, p2]])
         self.no_rotation = False
@@ -1444,8 +1450,8 @@ class Jones_matrix(Py_pol):
         """
         # Prepare variables
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth=azimuth,
                                                      ellipticity=ellipticity)
         # Calculate
@@ -1506,8 +1512,8 @@ class Jones_matrix(Py_pol):
             length=length,
             give_shape=True)
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
         # Compute the common operations
         sa, ca = (np.sin(alpha), np.cos(alpha))
         ed, edm = (np.exp(1j * delay), np.exp(-1j * delay))
@@ -1607,7 +1613,7 @@ class Jones_matrix(Py_pol):
         R = ret if R is None else R
         R, new_shape = prepare_variables(vars=[R], expand=[True], length=length, give_shape=True)
         if force_limits:
-            R = put_in_limits(R, "retardance")
+            R = put_in_limits(R, "retardance", out_number=False)
         # Calculate
         M = np.array([[np.ones_like(R), np.zeros_like(R)],
                     [np.zeros_like(R), np.exp(-1j * R)]], dtype=complex)
@@ -1691,8 +1697,8 @@ class Jones_matrix(Py_pol):
         # Prepare variables
         if alpha is None or delay is None:
             if force_limits:
-                azimuth = put_in_limits(azimuth, "azimuth")
-                ellipticity = put_in_limits(ellipticity, "ellipticity")
+                azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+                ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
             alpha, delay = azimuth_elipt_2_charac_angles(azimuth=azimuth,
                                                         ellipticity=ellipticity)
         # Calculate
@@ -1735,8 +1741,8 @@ class Jones_matrix(Py_pol):
         """
         # Prepare variables
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
         alpha, delay = azimuth_elipt_2_charac_angles(azimuth=azimuth,
                                                      ellipticity=ellipticity)
         # Calculate
@@ -1788,9 +1794,9 @@ class Jones_matrix(Py_pol):
             length=length,
             give_shape=True)
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
-            R = put_in_limits(R, "retardance")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
+            R = put_in_limits(R, "retardance", out_number=False)
         # Compute the common operations
         sa, ca = (np.sin(alpha), np.cos(alpha))
         s2a, sD = (np.sin(2 * alpha), np.sin(R / 2))
@@ -1860,14 +1866,12 @@ class Jones_matrix(Py_pol):
             length=length,
             give_shape=True)
         z = np.zeros_like(p1)
-        # Add global Phase
-        if global_phase is not 0:
-            p1 = p1 * np.exp(1j * global_phase)
-            p2 = p2 * np.exp(1j * global_phase)
         # Create the object
-        self.M = np.array([[p1, z], [z, p2 * np.exp(-1j * R)]])
+        self.M = np.array([[p1, z], [z, p2 * np.exp(-1j * R)]], dtype=complex)
         self.no_rotation = False
         self.rotate(azimuth)
+        # The global phase is the phase of J00 after rotating
+        self.set_global_phase(global_phase)
         self.shape, _ = select_shape(self,
                                              shape_var=new_shape,
                                              shape_fun=shape,
@@ -1919,13 +1923,13 @@ class Jones_matrix(Py_pol):
             p2 = np.sqrt(Tmin)
         if alpha is None or delay is None:
             if force_limits:
-                azimuth = put_in_limits(azimuth, "azimuth")
-                ellipticity = put_in_limits(ellipticity, "ellipticity")
+                azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+                ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
             alpha, delay = azimuth_elipt_2_charac_angles(azimuth=azimuth,
                                                         ellipticity=ellipticity)
         elif force_limits:
-                alpha = put_in_limits(alpha, "alpha")
-                delay = put_in_limits(delay, "delay")
+                alpha = put_in_limits(alpha, "alpha", out_number=False)
+                delay = put_in_limits(delay, "delay", out_number=False)
         # Create the two objects
         E1 = Jones_matrix()
         E1.diattenuator_charac_angles(p1=p1,
@@ -1993,8 +1997,8 @@ class Jones_matrix(Py_pol):
             p2 = np.sqrt(Tmin)
         # Prepare variables
         if force_limits:
-            azimuth = put_in_limits(azimuth, "azimuth")
-            ellipticity = put_in_limits(ellipticity, "ellipticity")
+            azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
+            ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
         # Create the two objects
         E1 = Jones_matrix()
         E1.diattenuator_azimuth_ellipticity(p1=p1,
@@ -2062,8 +2066,8 @@ class Jones_matrix(Py_pol):
             p2 = np.sqrt(Tmin)
         # Prepare variables
         if force_limits:
-            alpha = put_in_limits(alpha, "alpha")
-            delay = put_in_limits(delay, "delay")
+            alpha = put_in_limits(alpha, "alpha", out_number=False)
+            delay = put_in_limits(delay, "delay", out_number=False)
         # Create the two objects
         E1, E2 = create_Jones_matrices(N=2)
         E1.diattenuator_charac_angles(p1=p1,
@@ -2193,10 +2197,11 @@ class Jones_matrix(Py_pol):
                 give_shape=True)
             # Complicated case: inhomogeneous case
             if force_limits:
-                R = put_in_limits(R, 'Retardance')
+                R = put_in_limits(R, 'Retardance', out_number=False)
             # Create the diagonal matrix with the eigenvalues
             d00 = p1 * np.exp(1j * global_phase)
-            d11 = p2 * np.exp(1j * (global_phase + R))
+            # E1 is the fast state (same convention as the homogeneous case)
+            d11 = p2 * np.exp(1j * (global_phase - R))
             z = np.zeros_like(d00)
             D = np.array([[d00, z], [z, d11]])
             # Create the matrix with the eigenvectors as columns
@@ -2206,12 +2211,19 @@ class Jones_matrix(Py_pol):
             # Multiply the matrices
             M = matmul_pypol(D, V_inv)
             M = matmul_pypol(V, M)
-            # Create the object
+            # Use the shape of the variables, or of the eigenstates, if no shape is given
+            if shape is None and shape_like is None:
+                if new_shape is not None:
+                    shape = list(new_shape)
+                elif E1.size > 1:
+                    shape = list(E1.shape)
+                elif E2.size > 1:
+                    shape = list(E2.shape)
+            # Create the object (the global phase is already in the eigenvalues)
             self.from_matrix(M,
                              shape=shape,
                              shape_like=shape_like,
-                             length=length,
-                             global_phase=global_phase)
+                             length=length)
         return self
 
 
@@ -2369,7 +2381,7 @@ class Parameters_Jones_Matrix(object):
         """
         if method in ('eig', 'Eig', 'EIG'):
             # Calculate the egenstates
-            e1, e2 = self.eigenstates(shape=False)
+            _, _, e1, e2 = self.eig(shape=False, out_number=False)
             # Calculate the parameter
             eta = np.abs(np.sum(np.conj(e1) * e2, axis=0))
         elif method in ('val', 'Val', 'VAL'):
@@ -2380,7 +2392,11 @@ class Parameters_Jones_Matrix(object):
             # Calculate the parameter
             a = norm2 - 0.5 * np.abs(trace)**2
             b = 0.5 * np.abs(trace**2 - 4 * det)
-            eta = (a - b) / (a + b)
+            # Matrices proportional to the identity (a = b = 0) are homogeneous
+            eta = np.zeros(a.shape, dtype=float)
+            cond = (a + b) > tol_default**2 * norm2
+            eta[cond] = np.sqrt(
+                np.clip((a[cond] - b[cond]) / (a[cond] + b[cond]), 0, 1))
         else:
             raise ValueError('Method {} is not defined'.format(method))
         # If the result is a number and the user asks for it, return a float
@@ -2431,8 +2447,8 @@ class Parameters_Jones_Matrix(object):
         v1, v2 = self.eigenvalues(out_number=False, shape=False)
         a1, a2 = (np.abs(v1), np.abs(v2))
         eta = self.inhomogeneity(out_number=False, shape=False)
-        cond = eta < tol_default**2
-        D = np.zeros_like(v1)
+        cond = eta < tol_default
+        D = np.zeros(np.shape(v1), dtype=float)
         # Case homogenous
         if np.any(cond):
             D[cond] = np.abs(a1[cond]**2 - a2[cond]**2) / (a1[cond]**2 +
@@ -2441,8 +2457,9 @@ class Parameters_Jones_Matrix(object):
         cond = ~cond
         if np.any(cond):
             num = 2 * (1 - eta[cond]**2) * a1[cond] * a2[cond]
+            # v1 v2* + v2 v1* is real
             den = a1[cond]**2 + a2[cond]**2 - eta[cond]**2 * \
-                (v1[cond] * np.conj(v2[cond]) + v2[cond] * np.conj(v1[cond]))
+                2 * np.real(v1[cond] * np.conj(v2[cond]))
             D[cond] = np.sqrt(1 - (num / den)**2)
         # D must be real, but complex numbers are used during calculation
         D = np.array(D, dtype=float)
@@ -2538,7 +2555,7 @@ class Parameters_Jones_Matrix(object):
         norm2 = self.norm(out_number=False, shape=False)**2
         eta = self.inhomogeneity(out_number=False, shape=False)
         # Act differently if the object is homogeneous
-        cond1 = eta < tol_default**2
+        cond1 = eta < tol_default
         R = np.zeros_like(eta)
         # Homogeneous case
         if np.any(cond1):
@@ -2556,11 +2573,13 @@ class Parameters_Jones_Matrix(object):
         cond1 = ~cond1
         if np.any(cond1):
             num = (1 - eta[cond1]**2) * (a1[cond1] + a2[cond1])**2
+            # Lu & Chipman: den = (|v1| + |v2|)^2 - eta^2 (2 |v1| |v2| + v1 v2* + v2 v1*), which is real
             den = (a1[cond1] + a2[cond1])**2 - eta[cond1]**2 * (
-                2 * v1[cond1] * a1[cond1] * a2[cond1] +
-                np.conj(v2[cond1] + v2[cond1] * np.conj(v1[cond1])))
+                2 * a1[cond1] * a2[cond1] +
+                2 * np.real(v1[cond1] * np.conj(v2[cond1])))
             co = np.cos((np.angle(v1[cond1]) - np.angle(v2[cond1])) / 2)
-            R[cond1] = 2 * np.arccos(np.sqrt(num / den) * co)
+            R[cond1] = 2 * np.arccos(
+                np.clip(np.sqrt(num / den) * co, -1, 1))
         # D must be real, but complex numbers are used during calculation
         R = np.array(R, dtype=float)
         # If there are nans and the user asks for it, change them for 0
@@ -2730,7 +2749,7 @@ class Parameters_Jones_Matrix(object):
         T_max, T_min = self.transmissions(out_number=out_number,
                                           shape_like=shape_like,
                                           shape=shape)
-        T = (T_max - T_min) / 2
+        T = (T_max + T_min) / 2
         # Print the result if required
         if verbose or draw:
             # Eigenvalues
@@ -2794,7 +2813,7 @@ class Parameters_Jones_Matrix(object):
         # Size 1 objects need some care
         if out_number and v1.size == 1:
             v1, v2 = (v1[0], v2[0])
-        if ~out_number and v1.size == 1:
+        if not out_number and v1.size == 1:
             v1, v2 = (np.array([v1]), np.array([v2]))
         # Reshape if neccessary
         v1, v2 = reshape([v1, v2],
@@ -2811,6 +2830,9 @@ class Parameters_Jones_Matrix(object):
         if len(new_shape) > 2:
             e1 = np.reshape(e1, new_shape)
             e2 = np.reshape(e2, new_shape)
+        # If the result is a number and the user asks for it, return 2-element vectors
+        if out_number and e1.size == 2:
+            e1, e2 = (e1.flatten(), e2.flatten())
         # Print the result if required
         if verbose or draw:
             # Eigenvalues
@@ -2860,7 +2882,8 @@ class Parameters_Jones_Matrix(object):
             e2 (numpy.ndarray): 2xN second eigenvectors matrix.
         """
         # Calculate
-        _, _, e1, e2 = self.eig(as_objects=True,
+        _, _, e1, e2 = self.eig(as_objects=False,
+                                out_number=False,
                                 shape=shape,
                                 shape_like=shape_like)
         # Print the result if required
@@ -2958,7 +2981,7 @@ class Parameters_Jones_Matrix(object):
         # Size 1 objects need some care
         if out_number and v1.size == 1:
             v1, v2 = (v1[0], v2[0])
-        if ~out_number and v1.size == 1:
+        if not out_number and v1.size == 1:
             v1, v2 = (np.array([v1]), np.array([v2]))
         # Reshape if neccessary
         v1, v2 = reshape([v1, v2],
@@ -3170,7 +3193,8 @@ class Checks_Jones_Matrix(object):
         # H = np.transpose(self.parent.M).conjugate()
         det1 = np.linalg.det(M)
         # trace1 = np.trace(M * H, axis1=1, axis2=2)
-        J00, J01, J10, J11 = self.parent.parameters.components(shape=False)
+        J00, J01, J10, J11 = self.parent.parameters.components(
+            shape=False, out_number=False)
         trace1 = np.abs(J00)**2 + np.abs(J01)**2 + np.abs(J10)**2 + np.abs(
             J11)**2
         condition1 = np.abs(det1) <= 1  # eq. 1.4a
@@ -3187,6 +3211,13 @@ class Checks_Jones_Matrix(object):
                            shape_like=shape_like,
                            shape_fun=shape,
                            obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and np.size(condition1) == 1:
+            if all_info:
+                condition1 = bool(np.ravel(condition1)[0])
+                condition2 = bool(np.ravel(condition2)[0])
+            else:
+                cond = bool(np.ravel(cond)[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is physically realizable:'.format(self.parent.name)
@@ -3233,13 +3264,16 @@ class Checks_Jones_Matrix(object):
             (numpy.ndarray or bool): Result.
         """
         # Calculate the inhomogeneity parameter
-        eta = self.parent.parameters.inhomogeneity(out_number=out_number)
-        cond = eta < tol_default**2
+        eta = self.parent.parameters.inhomogeneity(out_number=False, shape=False)
+        cond = eta < tol_default
         # Reshape if neccessary
         cond = reshape([cond],
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is homogeneous:'.format(self.parent.name)
@@ -3283,13 +3317,16 @@ class Checks_Jones_Matrix(object):
         I = Jones_matrix()
         I.vacuum(length=H.size)
         dif = H - I
-        dif = dif.parameters.norm(out_number=out_number, shape=False)
+        dif = dif.parameters.norm(out_number=False, shape=False)
         cond = dif < tol_default
         # Reshape if neccessary
         cond = reshape([cond],
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=obj)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is an homogeneous retarder:'.format(self.parent.name)
@@ -3327,13 +3364,16 @@ class Checks_Jones_Matrix(object):
         H = self.parent.hermitian(keep=True)
         # Check if it is the inverse matrix
         dif = H - self.parent
-        dif = dif.parameters.norm(out_number=out_number, shape=False)
+        dif = dif.parameters.norm(out_number=False, shape=False)
         cond = dif < tol_default
         # Reshape if neccessary
         cond = reshape([cond],
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is an homogeneous diattenuator:'.format(
@@ -3369,7 +3409,7 @@ class Checks_Jones_Matrix(object):
         #Remove global_phase before checking if it is a polarizer
         obj = self.parent.remove_global_phase(keep=True)
         # Calculate if it is a diattenuator
-        cond = obj.checks.is_diattenuator(out_number=True,
+        cond = obj.checks.is_diattenuator(out_number=False,
                                     shape_like=None,
                                     shape=None)
         # Reshape if neccessary
@@ -3377,6 +3417,9 @@ class Checks_Jones_Matrix(object):
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=obj)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is an homogeneous polarizer:'.format(
@@ -3419,6 +3462,9 @@ class Checks_Jones_Matrix(object):
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is symmetric:'.format(self.parent.name)
@@ -3462,6 +3508,9 @@ class Checks_Jones_Matrix(object):
                        shape_like=shape_like,
                        shape_fun=shape,
                        obj=self.parent)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
             heading = '{} is symmetric:'.format(self.parent.name)
@@ -3479,7 +3528,7 @@ class Checks_Jones_Matrix(object):
         Determines if the vector S is an eigenstate of the object.
 
         Parameters:
-            S (Stokes or Jones_vector): State to test.
+            S (Stokes or Jones_vector): State to test. Stokes vectors which are not totally polarized are never eigenstates of a Jones matrix.
             out_number (bool): if True and the result is a 1x1 array, return a number instead. Default: True.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
@@ -3489,27 +3538,38 @@ class Checks_Jones_Matrix(object):
         Returns:
             (numpy.ndarray or bool): Result.
         """
-        # Multiply
-        Sout = self.parent * S
-        # Check if S and Sout are proportional
-        prop = Sout.M[0,:] / S.M[0,:]
-        cond1 = np.abs(Sout.M[1,:] / S.M[1,:] - prop) < tol_default
-        if Sout.type == "Stokes":
-            cond2 = np.abs(Sout.M[2,:] / S.M[2,:] - prop) < tol_default
-            cond3 = np.abs(Sout.M[3,:] / S.M[3,:] - prop) < tol_default
-            cond = cond1 * cond2 * cond3
+        # Stokes vectors: only totally polarized states can be eigenstates of a Jones matrix. Transform them into Jones vectors.
+        if S.type == "Stokes":
+            pol = S.checks.is_totally_polarized(out_number=False, shape=False)
+            E = Jones_vector(S.name).from_Stokes(S)
         else:
-            cond = cond1
+            pol = True
+            E = S
+        # Multiply
+        Eout = self.parent * E
+        # Check if E and Eout are proportional (2D cross product), without dividing by the components
+        Ex, Ey = E.M[0, :], E.M[1, :]
+        Ox, Oy = Eout.M[0, :], Eout.M[1, :]
+        cross = np.abs(Ox * Ey - Oy * Ex)
+        norm_in = np.sqrt(np.abs(Ex)**2 + np.abs(Ey)**2)
+        norm_out = np.sqrt(np.abs(Ox)**2 + np.abs(Oy)**2)
+        cond = cross <= tol_default * norm_in * norm_out
+        # Blocked states (eigenvalue 0) are also eigenstates
+        cond = cond + (norm_out <= tol_default * norm_in)
+        cond = cond * pol
         # Reshape if neccessary
         cond = reshape([cond],
               shape_like=shape_like,
               shape_fun=shape,
-              obj=self.parent)
+              obj=Eout)
+        # If the result is a number and the user asks for it, return a bool
+        if out_number and cond.size == 1:
+            cond = bool(cond.flatten()[0])
         # Print the result if required
         if verbose or draw:
            heading = '{} is an eigenstate of {}:'.format(S.name, self.parent.name)
            PrintParam(param=cond,
-                      shape=self.parent.shape,
+                      shape=Eout.shape,
                       title='Eigenstate',
                       heading=heading,
                       verbose=verbose,
@@ -3803,14 +3863,13 @@ class Analysis_Jones_Matrix(object):
             trans (list): List including Tmax, Tmin, p1 and p2 (wich appear only if requested).
             state (list): List with alpha, delay, azimuth and ellipticity of the transmission state (wich appear only if requested).
         """
-        return self.diattenuator(self,
-                     transmissions='ALL',
-                     angles="ALL",
-                     out_number=True,
-                     shape_like=None,
-                     shape=None,
-                     verbose=False,
-                     draw=False)
+        return self.diattenuator(transmissions=transmissions,
+                                 angles=angles,
+                                 out_number=out_number,
+                                 shape_like=shape_like,
+                                 shape=shape,
+                                 verbose=verbose,
+                                 draw=draw)
 
     def retarder(self,
                  angles="ALL",
@@ -3842,10 +3901,9 @@ class Analysis_Jones_Matrix(object):
         
         # Fix numerical error of arcsin.
         arg = np.abs(comp[1]) / np.sin(R / 2)
-        cond = np.arcsin(arg) > 1
-        
-        if np.any(~cond):
-            arg[~cond] = 1
+        cond = arg > 1
+        if np.any(cond):
+            arg[cond] = 1
 
         # Calculate the angles
         alpha = 0.5 * np.arcsin(arg)

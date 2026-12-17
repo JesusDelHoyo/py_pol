@@ -390,7 +390,7 @@ def prepare_variables(vars: List[Any],
             # else:
             #     raise ValueError('Not implemented yet')
             new_M = np.multiply.outer(np.squeeze(obj.M), np.ones(length))
-            if obj._type in ('Stikes', 'Mueller'):
+            if obj._type in ('Stokes', 'Mueller'):
                 obj.from_matrix(new_M, global_phase=obj.global_phase)
             else:
                 obj.from_matrix(new_M)
@@ -653,6 +653,58 @@ def combine_indices(list_ind: List[np.ndarray]) -> List[List[Any]]:
     return final
 
 
+# Color maps of 2D representations: cyclic angles, non cyclic angles and the rest of magnitudes
+cmap_cyclic = 'twilight'
+cmap_angle = 'viridis'
+cmap_default = 'hot'
+
+
+def _angle_type_from_title(title: Any) -> Any:
+    """Internal function. Guesses the type of angle of a magnitude from its title.
+
+    Parameters:
+        title (str): Title of the magnitude.
+
+    Returns:
+        (str or None): 'cyclic_180' (azimuth), 'cyclic_360' (delay, global phase), 'non_cyclic' (alpha, ellipticity angle, retardance) or None (not an angle).
+    """
+    t = str(title).lower()
+    if 'azimuth' in t:
+        return 'cyclic_180'
+    if 'delay' in t or 'delta' in t or 'phase' in t:
+        return 'cyclic_360'
+    if 'alpha' in t or 'retardance' in t or (
+            'ellipticity' in t and 'param' not in t):
+        return 'non_cyclic'
+    return None
+
+
+def _imshow_param(p: Any, title: Any, angle_type: Any = 'auto') -> None:
+    """Internal function. Represents a real 2D magnitude with imshow, using a cyclic color map for cyclic angles (azimuth: 180 deg, delay and phases: 360 deg), another color map for non cyclic angles and the default one for the rest.
+
+    Parameters:
+        p (numpy.ndarray): 2D magnitude (angles in degrees).
+        title (str): Title.
+        angle_type (str or None): 'cyclic_180', 'cyclic_360', 'non_cyclic', None (not an angle) or 'auto' (guess it from the title). Default: 'auto'.
+    """
+    if angle_type == 'auto':
+        angle_type = _angle_type_from_title(title)
+    if angle_type in ('cyclic_180', 'cyclic_360'):
+        period = 180 if angle_type == 'cyclic_180' else 360
+        plt.imshow(p, origin='lower', cmap=cmap_cyclic)
+        # Use the whole period if the values are inside it (in degrees)
+        finite = np.asarray(p)[np.isfinite(p)]
+        if finite.size > 0 and np.min(finite) >= -1e-6 and \
+                np.max(finite) <= period + 1e-6:
+            plt.clim(0, period)
+    elif angle_type == 'non_cyclic':
+        plt.imshow(p, origin='lower', cmap=cmap_angle)
+    else:
+        plt.imshow(p, origin='lower', cmap=cmap_default)
+    plt.title(title)
+    plt.colorbar()
+
+
 def PrintParam(
         param: Any,
         verbose: bool = True,
@@ -663,7 +715,8 @@ def PrintParam(
         # shape_like=None,
         # shape_obj=None,
         title: Any = '',
-        heading: str = '') -> None:
+        heading: str = '',
+        angle_type: Any = 'auto') -> None:
     """Function to print the information during the calculation of some parameters.
 
     Parameters:
@@ -674,6 +727,8 @@ def PrintParam(
         shape (list or tuple): Shape of the elements.
         kind (string): Type of jones matrix representation. If 'jones' represents real and imaginary part. If 'amplitude_phase' represents the amplitude and phase of the Jones matrix. Default: 'jones'.
         title (string or list): Title or list of titles (1-D and 2-D elements).
+        heading (string): Heading printed before the values.
+        angle_type (str, None or list): Type of angle of each parameter, used to choose the color map of 2D representations: 'cyclic_180' (e.g. azimuth) or 'cyclic_360' (e.g. delay or global phase) use a cyclic color map (twilight), 'non_cyclic' (e.g. alpha, ellipticity angle or retardance) another color map (viridis), None the default one (hot), and 'auto' guesses it from the title. Default: 'auto'.
     """
     # Print heading
     print(heading)
@@ -815,9 +870,11 @@ def PrintParam(
             else:
                 if is_bool:
                     param = param.astype(float)
-                plt.imshow(param,origin='lower',cmap='hot')
-                plt.title(title)
-                plt.colorbar()
+                    _imshow_param(param, title, None)
+                else:
+                    at = angle_type[0] if isinstance(
+                        angle_type, (list, tuple)) else angle_type
+                    _imshow_param(param, title, at)
         else:
             if kind in ('intensity'):
                 plt.imshow((np.abs(param[0])+np.abs(param[1]))**2,origin='lower',cmap='hot')
@@ -860,10 +917,11 @@ def PrintParam(
                     else:
                         plt.subplot(f, c, ind + 1)
                         if is_bool[ind]:
-                            p = p.astype(float)
-                        plt.imshow(p,origin='lower',cmap='hot')
-                        plt.title(title[ind])
-                        plt.colorbar()
+                            _imshow_param(p.astype(float), title[ind], None)
+                        else:
+                            at = angle_type[ind] if isinstance(
+                                angle_type, (list, tuple)) else angle_type
+                            _imshow_param(p, title[ind], at)
         fig.canvas.draw_idle()
     elif draw:
         print('High dimensionality, figure not available.')
@@ -961,7 +1019,7 @@ def prepare_variables_blocks(
         Pv (numpy.ndarray): Polarizance vector. At least one of its dimensions must be of size 3.
         m (numpy.ndarray): Small matrix m. At least two of its dimensions must be of size 3.
         extend (tuple or list with 4 bools): For each value, stretch the corresponding variable to match max size. Default: [False] * 4.
-        multiply_by_M00 (bool): If True, multiplies Dv, Pv and m by M00.
+        multiply_by_M00 (bool): If True, multiplies Dv, Pv and m by M00 (in all cases, whatever the shape of the variables).
         length (int): If some variables must be expanded but all of them have length 1, this will be the length of the new variables.
         obj (Py_pol object): Optical element object.
         give_shape (bool): If True, the output includes the shape variable.
@@ -1004,7 +1062,7 @@ def prepare_variables_blocks(
     if not is_None[0]:
         if Dv.ndim == 1:
             if Dv.size % 3 == 0:
-                Dv = np.reshape(Dv, (3, int(Dv.size / 3)))
+                Dv = cte * np.reshape(Dv, (3, int(Dv.size / 3)))
                 shape2 = [Dv.size / 3]
             else:
                 raise ValueError(
@@ -1030,7 +1088,7 @@ def prepare_variables_blocks(
     if not is_None[1]:
         if Pv.ndim == 1:
             if Pv.size % 3 == 0:
-                Pv = np.reshape(Pv, (3, int(Pv.size / 3)))
+                Pv = cte * np.reshape(Pv, (3, int(Pv.size / 3)))
                 shape3 = None
             else:
                 raise ValueError(
@@ -1056,7 +1114,7 @@ def prepare_variables_blocks(
     if not is_None[2]:
         if m.ndim == 1 or m.ndim == 2:
             if m.size % 9 == 0:
-                m = np.reshape(m, (3, 3, int(m.size / 9)))
+                m = cte * np.reshape(m, (3, 3, int(m.size / 9)))
             else:
                 raise ValueError(
                     'm must have a number of elements multiple of 9.')
@@ -1240,8 +1298,8 @@ def azimuth_elipt_2_charac_angles(
     azimuth = put_in_limits(azimuth, "azimuth", out_number=False)
     ellipticity = put_in_limits(ellipticity, "ellipticity", out_number=False)
     # Initialize variables
-    alpha = np.zeros_like(azimuth)  # * np.nan
-    delta = np.zeros_like(azimuth)  # * np.nan
+    alpha = np.zeros(azimuth.shape, dtype=float)
+    delta = np.zeros(azimuth.shape, dtype=float)
     # Start by checking the particular cases of the exteme values
     # Check linear polarization case
     cond1 = np.abs(ellipticity) < tol_default**2
@@ -1315,8 +1373,8 @@ def charac_angles_2_azimuth_elipt(
     # Check that the angles belong to the correct interval. If not, fix it.
     alpha = put_in_limits(alpha, "alpha", out_number=False)
     delta = put_in_limits(delta, "delta", out_number=False)
-    azimuth = np.zeros_like(alpha)
-    ellipticity = np.zeros_like(alpha)
+    azimuth = np.zeros(alpha.shape, dtype=float)
+    ellipticity = np.zeros(alpha.shape, dtype=float)
     # Check circular polarization case
     cond1 = (np.abs(alpha - np.pi / 4) < tol_default**2) * (
         (np.abs(delta - np.pi / 2) < tol_default**2) +
