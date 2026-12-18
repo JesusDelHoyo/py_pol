@@ -1,1 +1,1 @@
-.. include:: ../README2.rst
+.. include:: ../README.rst

@@ -2,12 +2,12 @@
 Tutorials
 ==========
 
-These documents state all the particularities of the four main classes of py_pol: Jones_vector, Jones_matrix, Stokes and Mueller. There is also a fifth tutorial centered in the representation of polarization states (Jones_vector and Stokes).
+These tutorials explain, one by one, the four main classes of py_pol: Jones_vector, Jones_matrix, Stokes and Mueller. Each one shows how to create objects, operate with them, and extract their parameters, checks and analysis. The fifth tutorial shows how to draw polarization states (Jones_vector and Stokes objects) as polarization ellipses or on the Poincaré sphere.
+
+New users should read the tutorials before the examples.
 
 .. toctree::
    :maxdepth: 4
-   :numbered:
-   :glob:
 
    source/tutorial/Jones_vector.ipynb
    source/tutorial/Jones_matrix.ipynb

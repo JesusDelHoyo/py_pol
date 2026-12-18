@@ -570,7 +570,7 @@ class Jones_matrix(Py_pol):
                     \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 106.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 106.
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
@@ -578,7 +578,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Result.
@@ -619,7 +619,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Transpose of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Transpose of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -658,7 +658,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Hermitian of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Hermitian of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -697,7 +697,7 @@ class Jones_matrix(Py_pol):
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Inverse of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Inverse of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -728,7 +728,7 @@ class Jones_matrix(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed.
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -775,7 +775,7 @@ class Jones_matrix(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the product is performed. If None, all matrices are multiplied.
             keep (bool): if True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Prod of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Prod of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -1482,7 +1482,7 @@ class Jones_matrix(Py_pol):
         """Creates the most general homogenous diattenuator from the characteristic angles of the main eigenstate.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 137.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 137.
 
         Parameters:
             p1 (float or numpy.ndarray): Electric field transmission coefficient of the transmission eigenstate. Default: 1.
@@ -2365,7 +2365,7 @@ class Parameters_Jones_Matrix(object):
         """Calculates the inhomogeneity parameter.
 
         References:
-            Method EIG: J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
+            Method EIG: J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
             Method VAL: "Homogeneous and inhomogeneous Jones matrices", S.Y. Lu and R.A. Chipman, J. Opt. Soc. Am. A/Vol. 11, No. 2 pp. 766 (1994)
 
         Parameters:
@@ -3292,7 +3292,7 @@ class Checks_Jones_Matrix(object):
                     shape=None,
                     verbose=False,
                     draw=False):
-        r"""Determines if matrix is an homogeneous retarder. The condition is that the Jones matrix must be unitary ($$J^{\dagger}=J^{-1}$$).
+        r"""Determines if matrix is an homogeneous retarder. The condition is that the Jones matrix must be unitary (:math:`J^{\dagger}=J^{-1}`).
 
         References:
             "Polarized light and the Mueller Matrix approach", J. J. Gil, pp 123.
@@ -3345,7 +3345,7 @@ class Checks_Jones_Matrix(object):
                         shape=None,
                         verbose=False,
                         draw=False):
-        r"""Determines if matrix is an homogeneous diattenuator. The condition is that the Jones matrix must be hermitian ($$J^{\dagger}=J$$).
+        r"""Determines if matrix is an homogeneous diattenuator. The condition is that the Jones matrix must be hermitian (:math:`J^{\dagger}=J`).
 
         References:
             "Polarized light and the Mueller Matrix approach", J. J. Gil, pp 123.
@@ -3440,7 +3440,7 @@ class Checks_Jones_Matrix(object):
                      verbose=False,
                      draw=False):
         """
-        Determines if the object matrix is symmetric (i.e. $$J = J^T$$).
+        Determines if the object matrix is symmetric (i.e. :math:`J = J^T`).
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3483,7 +3483,7 @@ class Checks_Jones_Matrix(object):
                                shape=None,
                                verbose=False,
                                draw=False):
-        r"""Determines if the object matrix is conjugate symmetric (i.e. $$J = J^{\dagger}$$).
+        r"""Determines if the object matrix is conjugate symmetric (i.e. :math:`J = J^{\dagger}`).
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.

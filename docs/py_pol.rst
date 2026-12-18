@@ -1,13 +1,11 @@
-================
-py\_pol package
-================
+=============
+API reference
+=============
 
-Here it is the documentation of each module, class, method and function.
+Documentation of each module, class, method and function of the py_pol package.
 
 .. toctree::
    :maxdepth: 4
-   :numbered:
-   :glob:
 
    source/py_pol/py_pol.rst
    source/py_pol/jones_vector.rst

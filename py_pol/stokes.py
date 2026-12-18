@@ -34,7 +34,7 @@ Stokes objects describe light polarization states in the Mueller-Stokes formalis
 
 
 **Generation methods**
-    * **from_components**: Creates Stokes vectors directly from the 4 elements $S_0$, $S_1$, $S_2$, $S_3$.
+    * **from_components**: Creates Stokes vectors directly from the 4 elements :math:`S_0`, :math:`S_1`, :math:`S_2`, :math:`S_3`.
     * **from_matrix**: Creates Stokes vectors from an external 4 x shape numpy array.
     * **from_list**: Creates a Stokes object directly from a list of 4 or 4x1 numpy arrays.
     * **from_Jones**: Creates Stokes vectors from a Jones_vector object.
@@ -73,7 +73,7 @@ Stokes objects describe light polarization states in the Mueller-Stokes formalis
     * **amplitudes**: Calculates the electric field amplitudes of the Stokes vectors.
     * **intensity**: Calculates the intensity of the Stokes vectors.
     * **irradiance**: Calculates the irradiance of the Stokes vectors.
-    * **alpha**: Calculates the ratio between electric field amplitudes ($E_x$/$E_y$).
+    * **alpha**: Calculates the ratio between electric field amplitudes (:math:`E_x`/:math:`E_y`).
     * **delay / delta**: Calculates the delay (phase shift) between Ex and Ey components of the electric field.
     * **charac_angles**: Calculates both alpha and delay, the characteristic angles of the Stokes vectors.
     * **azimuth**: Calculates azimuth, that is, the orientation angle of the major axis.
@@ -552,6 +552,7 @@ class Stokes(Py_pol):
 
     @property
     def global_phase(self):
+        """Global phase of the light states (1xN array, number or None if unknown). Stokes vectors do not store it, so it is kept separately."""
         return self._global_phase
 
     @global_phase.setter
@@ -577,7 +578,7 @@ class Stokes(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the sum is performed. If None, all vectors are summed. Default: None.
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beginning of the name. Default: True.
 
         Returns:
             Modified object.
@@ -658,7 +659,7 @@ class Stokes(Py_pol):
         else:
             new_obj.name = self.name
         # Act differently if we want to keep self intact
-        if ~keep:
+        if not keep:
             self = new_obj
         return new_obj
 
@@ -815,7 +816,7 @@ class Stokes(Py_pol):
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beginning of the name. Default: True.
 
         Returns:
             (Stokes): Reciprocal Stokes vectors.
@@ -841,11 +842,11 @@ class Stokes(Py_pol):
         """Calculates the orthogonal Stokes vectors (the opposite point in the Poincare sphere): S1 = -S1, S2 = -S2 and S3 = -S3. The intensity and the polarization degree are kept.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 125.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 125.
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Orthogonal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Orthogonal of at the beginning of the name. Default: True.
 
         Returns:
             (Stokes): Orthogonal Stokes vectors.
@@ -1791,7 +1792,7 @@ class Stokes(Py_pol):
         """Creates Stokes vectors given by their azimuth and ellipticity.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
 
         Parameters:
             azimuth (float): [0, pi]: azimuth. Default: 0
@@ -1869,7 +1870,7 @@ class Stokes(Py_pol):
         """Creates Stokes vectors given by their characteristic angles.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016),pp 137.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016),pp 137.
 
         Parameters:
             alpha (float): [0, pi]: tan(alpha) is the ratio between field amplitudes of X and Y components. Default: 0
@@ -2196,7 +2197,7 @@ class Parameters_Stokes_vector(object):
                    shape=None,
                    verbose=False,
                    draw=False):
-        """Calculates the $S_0$, $S_1$, $S_2$ and $S_3$ components of the Stokes vector.
+        """Calculates the :math:`S_0`, :math:`S_1`, :math:`S_2` and :math:`S_3` components of the Stokes vector.
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -2245,7 +2246,7 @@ class Parameters_Stokes_vector(object):
                   verbose=False,
                   draw=False):
         """
-        Calculates the intensity of the Stokes vector ($S_0$).
+        Calculates the intensity of the Stokes vector (:math:`S_0`).
 
         References:
             Handbook of Optics vol 2. 22.16 (eq.2)
@@ -2289,7 +2290,7 @@ class Parameters_Stokes_vector(object):
                    verbose=False,
                    draw=False):
         """
-        Calculates the irradiance of the Stokes vector ($S_0$).
+        Calculates the irradiance of the Stokes vector (:math:`S_0`).
 
         References:
             Handbook of Optics vol 2. 22.16 (eq.2)
@@ -2329,7 +2330,7 @@ class Parameters_Stokes_vector(object):
                             draw=False):
         r"""Calculates the degree of polarization (DP) of the Stokes vectors.
 
-        $DP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}+S_{3}^{2}}}{S_{0}}$
+        :math:`DP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}+S_{3}^{2}}}{S_{0}}`
 
         References:
             Handbook of Optics vol 2. 22.16 (eq.3)
@@ -2417,7 +2418,7 @@ class Parameters_Stokes_vector(object):
                                    draw=False):
         r"""Calculates the degree of linear polarization (DLP) of the Stokes vectors.
 
-        $DLP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}{S_{0}}$
+        :math:`DLP=\frac{\sqrt{S_{1}^{2}+S_{2}^{2}}}{S_{0}}`
 
         References:
             Handbook of Optics vol 2. 22.16 (eq.4)
@@ -2463,9 +2464,9 @@ class Parameters_Stokes_vector(object):
                                      shape=None,
                                      verbose=False,
                                      draw=False):
-        """Calculates the degree of circular polarization (DCP) of the Stokes vectors.
+        r"""Calculates the degree of circular polarization (DCP) of the Stokes vectors.
 
-        $DCP=\frac{S_{3}}{S_{0}}$
+        :math:`DCP=\frac{S_{3}}{S_{0}}`
 
         References:
             Handbook of Optics vol 2. 22.16 (eq.5)
@@ -2559,7 +2560,7 @@ class Parameters_Stokes_vector(object):
               shape=None,
               verbose=False,
               draw=False):
-        r"""Phase shift between $E_x$ and $E_y$ electric field components.
+        r"""Phase shift between :math:`E_x` and :math:`E_y` electric field components.
 
         .. math:: \delta_2 - \delta_1.
 
@@ -2605,7 +2606,7 @@ class Parameters_Stokes_vector(object):
               shape=None,
               verbose=False,
               draw=False):
-        r"""Phase shift between $E_x$ and $E_y$ electric field components. This is the same as *delay*.
+        r"""Phase shift between :math:`E_x` and :math:`E_y` electric field components. This is the same as *delay*.
 
         .. math:: \delta_2 - \delta_1.
 
@@ -2725,7 +2726,7 @@ class Parameters_Stokes_vector(object):
         """Calculates the ratio angle between the major and minor axis length. It goes from 0 degrees for linearly polarized light to 45 degrees for circular polarized light. Positive sign means left-handed and negative values right-handed rotation direction.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 13.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 13.
 
         Parameters:
             use_nan (bool): If True, unknown values are set to np.nan, otherwise they are set to 0. Default: True.
@@ -2970,7 +2971,7 @@ class Parameters_Stokes_vector(object):
                    shape=None,
                    verbose=False,
                    draw=False):
-        """Calculates the $E_x$ and $E_y$ field amplitudes of the polarized part of the Stokes vectos. It may also calculate $E_z$ and the field amplitude of the unpolarized part.
+        """Calculates the :math:`E_x` and :math:`E_y` field amplitudes of the polarized part of the Stokes vectos. It may also calculate :math:`E_z` and the field amplitude of the unpolarized part.
 
         Parameters:
             give_Ez (bool): If True, it returns the z component of the electric field (all values will be 0). Default: False.

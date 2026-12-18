@@ -129,6 +129,12 @@ class TestCreation:
         assert_obj_shape(M, dims)
         assert_close(obj_matrix(M), arr)
 
+    def test_from_matrix_int(self):
+        # Integer arrays are stored as float
+        M = Mueller().from_matrix(np.eye(4, dtype=int))
+        assert M.M.dtype == float
+        assert_close(obj_matrix(M), np.eye(4))
+
     def test_from_matrix_other_axes(self):
         arr = rand((5, 4, 4))
         M = Mueller().from_matrix(arr)
@@ -1459,6 +1465,16 @@ class TestManipulation:
         assert_obj_shape(M, dims)
         assert_close(M.parameters.global_phase(), phase)
 
+    def test_set_global_phase_none(self, dims):
+        # An unknown phase (None) is stored as unknown, also with keep=True
+        M, _ = random_pure(dims)
+        phase = M.parameters.global_phase(out_number=False)
+        M2 = M.set_global_phase(phase=None, keep=True)
+        assert np.all(np.isnan(M2.parameters.global_phase()))
+        assert_close(M.parameters.global_phase(out_number=False), phase)
+        M.set_global_phase(phase=None)
+        assert np.all(np.isnan(M.parameters.global_phase()))
+
     def test_set_global_phase_number(self, dims_array):
         M, _ = random_pure(dims_array)
         M.set_global_phase(phase=1)
@@ -2262,6 +2278,14 @@ class TestChecks:
         assert not np.any(cond)
         assert not np.any(partial[2])
 
+    def test_is_retarder_singular(self, dims):
+        # Singular matrices (perfect polarizers) must not raise LinAlgError
+        M = Mueller().diattenuator_perfect(azimuth=rand_angle(dims))
+        cond, partial = M.checks.is_retarder(give_all=True)
+        assert_param_shape(cond, dims)
+        assert not np.any(cond)
+        assert not np.any(partial[4])
+
     def test_is_diattenuator(self, dims, request):
         M, _ = random_diattenuator(dims)
         cond = M.checks.is_diattenuator()
@@ -2708,6 +2732,23 @@ class TestAnalysis:
             elems[decomposition[2]]
         assert_close(rec.M, M.M, tol=1e-5)
         assert np.all(Mr.parameters.polarimetric_purity() > 1 - 1e-5)
+
+    def test_decompose_polar_isotropic_depolarizer(self, dims):
+        # Degenerate eigenvalues of the depolarizer (m = d * I)
+        Mdep = Mueller().depolarizer_diagonal(d=rand(dims, 0.3, 0.9))
+        Md0, _ = random_diattenuator(dims)
+        Mr0, _ = random_retarder(dims)
+        for M in (Mdep * Mr0 * Md0, Md0 * Mr0 * Mdep):
+            Mr, Md, Mp = M.analysis.decompose_polar()
+            assert_close(obj_matrix(Mp * Mr * Md), obj_matrix(M), tol=1e-5)
+            assert np.all(Mr.checks.is_retarder())
+
+    def test_decompose_polar_sum_of_pure(self, dims):
+        # General depolarizer with unknown global phase
+        M, _ = random_depolarizer(dims)
+        Mr, Md, Mp = M.analysis.decompose_polar()
+        assert_close(obj_matrix(Mp * Mr * Md), obj_matrix(M), tol=1e-5)
+        assert np.all(Mr.checks.is_retarder())
 
     def test_decompose_polar_wrong(self):
         M, _ = random_pure(None)

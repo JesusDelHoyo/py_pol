@@ -37,9 +37,9 @@ Mueller objects describe optical polarization elements in the Mueller-Stokes for
 
 
 **Generation methods**
-    * **from_components**: Creates a Mueller matrix directly from the 16 $M_{ij}$ elements.
+    * **from_components**: Creates a Mueller matrix directly from the 16 :math:`M_{ij}` elements.
     * **from_matrix**: Creates a Mueller object directly from a 4x4xN matrix.
-    * **from_normalized**: Creates a Mueller matrix directly from a normalized 4x4 matrix ($M_{norm} = M/M_{00}$).
+    * **from_normalized**: Creates a Mueller matrix directly from a normalized 4x4 matrix (:math:`M_{norm} = M/M_{00}`).
     * **from_Jones**: Creates a Mueller Matrix equivalent to a Jones matrix.
     * **from_blocks**: Creates a Mueller matrix from the blocks of its decomposition.
     * **from_covariance**: Creates a Mueller matrix from the equivalent covariant matrix.
@@ -90,7 +90,7 @@ Mueller objects describe optical polarization elements in the Mueller-Stokes for
     * **matrix**:  Gets a numpy array with all the matrices.
     * **components**: Extracts the four components of the Mueller matrix.
     * **global_phase**: Extracts the global phase introduced by the object.
-    * **blocks**: Method that divides a mueller matrix in their blocks: mean transmission ($M_{00}$), diattenuation and polarizance vectors and small matrix m.
+    * **blocks**: Method that divides a mueller matrix in their blocks: mean transmission (:math:`M_{00}`), diattenuation and polarizance vectors and small matrix m.
     * **diattenuation_vector**: Extracts the 3xN array of diattenuation vectors.
     * **polarizance_vector**: Extracts the 3xN array of polarizance vectors.
     * **small_matrix**: Extracts the 3x3xN array of small matrix m.
@@ -288,7 +288,7 @@ class Mueller(Py_pol):
 
     Attributes:
         M (np.ndarray): 4x4xN array of floats containing all the Mueller matrices.
-        m00 (np.ndarray): 1xN array containing the $M_{00}$ element of all Mueller matrices.
+        m00 (np.ndarray): 1xN array containing the :math:`M_{00}` element of all Mueller matrices.
         D (np.ndarray): 3xN array containing the diattenuation vectors of the Mueller matrices.
         P (np.ndarray): 3xN array containing the polarizance vectors of the Mueller matrices.
         m (np.ndarray): 3xN array containing the rest of the Mueller matrices.
@@ -601,9 +601,9 @@ class Mueller(Py_pol):
             phase = self.parameters.global_phase(out_number=False)
             components_new = data2.parameters.components(out_number=False)
             for ind in range(16):
-                components[ind][index] = components_new[ind]
+                components[ind][index] = np.squeeze(components_new[ind])
             phase_new = data2.parameters.global_phase(out_number=False)
-            phase[index] = phase_new
+            phase[index] = np.squeeze(phase_new)
             # Set the new values
             self.from_components(components, global_phase=phase)
 
@@ -652,6 +652,7 @@ class Mueller(Py_pol):
 
     @property
     def global_phase(self):
+        """Global phase introduced by the optical elements (1xN array, number or None if unknown). Mueller matrices do not store it, so it is kept separately."""
         return self._global_phase
 
     @global_phase.setter
@@ -728,7 +729,7 @@ class Mueller(Py_pol):
             new_obj = self
         # If None or Nan, skip some steps
         if phase is None or np.all(np.isnan(phase)):
-            self.phase = None
+            new_obj.global_phase = None
         else:
             # Prepare variables
             phase, new_obj, new_shape = prepare_variables([phase],
@@ -740,7 +741,7 @@ class Mueller(Py_pol):
                                                        shape_var=new_shape,
                                                        shape_fun=shape,
                                                        shape_like=shape_like)
-            self.global_phase = phase
+            new_obj.global_phase = phase
         # End
         return new_obj
 
@@ -814,11 +815,11 @@ class Mueller(Py_pol):
 
         References:
             S.R. Cloude, "Group theory and polarisation algebra", Optik 75, 26-36 (1986).
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016).
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016).
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Pure part of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Pure part of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Pure Mueller matrices.
@@ -863,19 +864,19 @@ class Mueller(Py_pol):
         r"""Calculates the covariance matrix of a Mueller matrix.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 171.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 171.
 
         Notes:
             The base of matrices S is used in an uncommon order.
             In order to obtain the same result as in the book, the formula must be:
 
-            .. math:: H=0.25\sum(m[i,j]\,kron([S(i),S^{*}(j))].
+            .. math:: H=\frac{1}{4}\sum_{i,j=0}^{3} m_{ij}\left(S_{i}\otimes S_{j}^{*}\right)
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Covariant of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Covariant of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -913,7 +914,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Inverse of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Inverse of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -957,13 +958,13 @@ class Mueller(Py_pol):
                     \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 111.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 111.
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Result.
@@ -1004,7 +1005,7 @@ class Mueller(Py_pol):
             keep (bool): If True, the original element is not updated. Default: False.
             shape_like (numpy.ndarray or py_pol object): Use the shape of this object. Default: None.
             shape (tuple or list): If no shape_like array is given, use this shape instead. Default: None.
-            change_name (bool): If True, changes the object name adding Transpose of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Transpose of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_matrix): Modified object.
@@ -1031,7 +1032,7 @@ class Mueller(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed. Default: None
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -1078,7 +1079,7 @@ class Mueller(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the product is performed. If None, all matrices are multiplied. Default: None
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Prod of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Prod of at the beginning of the name. Default: True.
 
         Returns:
             (Mueller): Modified object.
@@ -1290,7 +1291,7 @@ class Mueller(Py_pol):
                         global_phase=default_phase,
                         shape_like=None,
                         shape=None):
-        """Creates a Mueller object directly from the normalized matrix $m = M/M_{00}$, and $M_{00}$.
+        """Creates a Mueller object directly from the normalized matrix :math:`m = M/M_{00}`, and :math:`M_{00}`.
 
         Parameters:
             m (numpy.ndarray): 4x4 or 4x4xN... normalized Mueller matrices.
@@ -1344,7 +1345,7 @@ class Mueller(Py_pol):
         """Method that creates a Mueller object from the block components of its matrix.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             Dv (numpy.ndarray): Diattenuation vector 3xN array.
@@ -1458,10 +1459,10 @@ class Mueller(Py_pol):
                         shape=None):
         r"""Calculates the Mueller matrix from the covariance matrix:
 
-        $M_{ij}=Trace\left[\left(\sigma_{i}\otimes\sigma_{j}^{*}\right)H\right]$
+        :math:`M_{ij}=Trace\left[\left(\sigma_{i}\otimes\sigma_{j}^{*}\right)H\right]`
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             H (Mueller or numpy.ndarray): Covariance matrix.
@@ -1669,7 +1670,7 @@ class Mueller(Py_pol):
             \end{array}\right]
 
         Parameters:
-            d (list, float or numpy.ndarray): Absorption coefficients. If list, it must contain three float or numpy arrays, one for each diagonal value. If float or numpy.ndarray, $d_1 = d_2 = d_3$.
+            d (list, float or numpy.ndarray): Absorption coefficients. If list, it must contain three float or numpy arrays, one for each diagonal value. If float or numpy.ndarray, :math:`d_1 = d_2 = d_3`.
             M00 (float, default 1): Parameter of average intensity. Default: 1.
             global_phase (float or numpy.ndarray): Global phase introduced by the optical element. Default: 0.
             length (int): If final object is of size 1, it is stretched to match this size. Default: 1.
@@ -1707,7 +1708,7 @@ class Mueller(Py_pol):
         """Creates a general depolarizer form its three eigenstates and their depolarization factors (eigenvalues), plus its polarization or polarizance vector.
 
         Parameters:
-            d (list, float or numpy.ndarray): Depolarization factors (eigenvalues of m). If list, it must contain three float or numpy arrays, one for each diagonal value. If float or numpy.ndarray, $d_1 = d_2 = d_3$.
+            d (list, float or numpy.ndarray): Depolarization factors (eigenvalues of m). If list, it must contain three float or numpy arrays, one for each diagonal value. If float or numpy.ndarray, :math:`d_1 = d_2 = d_3`.
             S (list or Stokes): Principal states. If list, it must contain three Stokes objects. If Stokes, at least one dimension must have dimension 3.
             Dv (numpy.ndarray): Diattenuation vector. If None, the polarizance vector is used instead. Default: None.
             Pv (numpy.ndarray): Polarizance vector. Used only if Dv is None. If None, the depolarizer will have zero diattenuation and polarizance. Default: None.
@@ -1833,7 +1834,7 @@ class Mueller(Py_pol):
                             \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.79) - p. 143.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.79) - p. 143.
             Handbook of Optics vol 2. 22.16 (Table 1).
 
         Parameters:
@@ -1979,7 +1980,7 @@ class Mueller(Py_pol):
         diattenuation vector.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
 
         Parameters:
             p1 (float or numpy.ndarray): Electric field transmission coefficient of the transmission eigenstate. Default: 1.
@@ -2048,7 +2049,7 @@ class Mueller(Py_pol):
         """Method that calculates the most general homogenous diattenuator from diattenuator parameters with the intermediate step of calculating the diattenuation vector.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
 
         Parameters:
             p1 (float or numpy.ndarray): Electric field transmission coefficient of the transmission eigenstate Default: 1
@@ -2112,7 +2113,7 @@ class Mueller(Py_pol):
         Diattenuation or Polarizance vector.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
 
         Parameters:
             Dv (3xN numpy.ndarray): Diattenuation or Polarizance vectors.
@@ -2181,7 +2182,7 @@ class Mueller(Py_pol):
                         \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.32) - p. 132
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.32) - p. 132
             Handbook of Optics vol 2. 22.16 (Table 1).
 
         Parameters:
@@ -2226,7 +2227,7 @@ class Mueller(Py_pol):
                         \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.32) - p. 132
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.32) - p. 132
             Handbook of Optics vol 2. 22.16 (Table 1).
 
         Parameters:
@@ -2376,7 +2377,7 @@ class Mueller(Py_pol):
                             \end{array}\right]
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.31) - p. 132
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), (4.31) - p. 132
             Handbook of Optics vol 2. 22.16 (Table 1).
 
         Parameters:
@@ -3141,7 +3142,7 @@ class Parameters_Mueller(object):
         """Gives the mean transmission coefficients.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3184,7 +3185,7 @@ class Parameters_Mueller(object):
         """Gives the diattenuation vector. The first dimension will always have size 3.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             normalize (bool): If True, normalizes the diattenuation vector to M00. Default: True.
@@ -3241,7 +3242,7 @@ class Parameters_Mueller(object):
         """Gives the polarizance vector. The first dimension will always have size 3.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             normalize (bool): If True, normalizes the diattenuation vector to M00. Default: True.
@@ -3288,7 +3289,7 @@ class Parameters_Mueller(object):
         """Gives the small matrix m. The first two dimensions will always have size 3.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             normalize (bool): If True, normalizes the diattenuation vector to M00. Default: True.
@@ -3337,10 +3338,10 @@ class Parameters_Mueller(object):
                shape=None,
                verbose=False,
                draw=False):
-        """Method that gives the Mueller matrix block components: $M_{00}$ (mean transmission), $D$ (diattenuation vector), $P$ (polarizance vector) and $m$ (small matrix).
+        """Method that gives the Mueller matrix block components: :math:`M_{00}` (mean transmission), :math:`D` (diattenuation vector), :math:`P` (polarizance vector) and :math:`m` (small matrix).
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             normalize (bool): If True, normalizes the diattenuation vector to M00. Default: True.
@@ -3435,6 +3436,8 @@ class Parameters_Mueller(object):
                 gp = np.zeros(self.parent.size)
             if give_nan:
                 gp = gp * np.nan
+        elif isinstance(gp, number_types):
+            gp = np.ones(self.parent.size) * gp
         # If the result is a number and the user asks for it, return a float
         if out_number and gp.size == 1:
             gp = gp[0]
@@ -3475,7 +3478,7 @@ class Parameters_Mueller(object):
         T and K are the trace and the determinant of the Jones matrix with the phase of its element t00 as reference. The reference uses i(m23 + m32) instead of i(m32 - m23) in T, and the fourth root of det(M) (which is abs(det(J)), without its phase) instead of K. If t00 = 0 (m00 + m11 + m01 + m10 = 0), the same equation is applied to the matrix expressed in another basis (y, 45 deg or circular), as the parameter is invariant under unitary similarity transformations.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119. Eq. (3.96) in the 2022 edition, pp 154.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119. Eq. (3.96) in the 2022 edition, pp 154.
             "Homogeneous and inhomogeneous Jones matrices", S.Y. Lu and R.A. Chipman, J. Opt. Soc. Am. A/Vol. 11, No. 2 pp. 766 (1994)
 
         Parameters:
@@ -3571,7 +3574,7 @@ class Parameters_Mueller(object):
         """Calculates the diattenuation of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", pp. 200, CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", pp. 200, CRC Press (2016)
 
         Parameters:
             out_number (bool): if True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3609,7 +3612,7 @@ class Parameters_Mueller(object):
         """Calculates the linear diattenuation of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3648,7 +3651,7 @@ class Parameters_Mueller(object):
         """Calculates the circular diattenuation of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3687,7 +3690,7 @@ class Parameters_Mueller(object):
         """Calculates the polarizance of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3730,7 +3733,7 @@ class Parameters_Mueller(object):
         """Calculates the linear polarizance of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3769,7 +3772,7 @@ class Parameters_Mueller(object):
         """Calculates the linear polarizance of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): if True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3808,7 +3811,7 @@ class Parameters_Mueller(object):
         """Calculates the degree of polarizance of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3849,7 +3852,7 @@ class Parameters_Mueller(object):
         """Calculates the degree of spheric purity of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 204.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 204.
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3890,7 +3893,7 @@ class Parameters_Mueller(object):
         """Calculates the retardance of the Mueller matrix of a pure retarder.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 129.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 129.
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3932,7 +3935,7 @@ class Parameters_Mueller(object):
         """Calculates the degree of polarimetric purity of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -3973,7 +3976,7 @@ class Parameters_Mueller(object):
         """Calculates the depolarization index of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -4037,7 +4040,7 @@ class Parameters_Mueller(object):
         """Calculates the polarimetric purity indices of the Mueller matrices.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 208.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 208.
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -4161,7 +4164,7 @@ class Parameters_Mueller(object):
         """Calculate the retardance of a vector.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 128-130.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 128-130.
 
         Args:
             kind (string): Identifies the type of retardance vector. There are three possibilities: NORM (also called Pauli vector), STRAIGHT or COMPLETE. Default: 'norm'.
@@ -4266,7 +4269,7 @@ class Parameters_Mueller(object):
         M = np.moveaxis(self.parent.M, -1, 0)
         val, vect = np.linalg.eig(M)
         # Order the eigenvalues in the py_pol way
-        if ~values_as_matrix or verbose or draw:
+        if not values_as_matrix or verbose or draw:
             v1, v2, v3, v4 = (val[:, 0], val[:, 1], val[:, 2], val[:, 3])
             # Size 1 objects need some care
             if v1.size == 1 and v1.ndim > 1:
@@ -4289,7 +4292,7 @@ class Parameters_Mueller(object):
                 val = np.reshape(val, new_shape)
 
         # Reshape eigenvectors in pypol way
-        if ~vectors_as_matrix or verbose or draw:
+        if not vectors_as_matrix or verbose or draw:
             e1 = np.array(
                 [vect[:, 0, 0], vect[:, 1, 0], vect[:, 2, 0], vect[:, 3, 0]])
             e2 = np.array(
@@ -4514,7 +4517,7 @@ class Parameters_Mueller(object):
         M = np.moveaxis(self.parent.M, -1, 0)
         val = np.linalg.eigvals(M)
         # Order the eigenvalues in the py_pol way
-        if ~values_as_matrix or verbose or draw:
+        if not values_as_matrix or verbose or draw:
             v1, v2, v3, v4 = (val[:, 0], val[:, 1], val[:, 2], val[:, 3])
             # Size 1 objects need some care
             if v1.size == 1 and v1.ndim > 1:
@@ -4704,7 +4707,7 @@ class Analysis_Mueller(object):
         """Calculates some of the parameters from the Mueller matrix of a diattenuator.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             transmissions (string): Determines the type of transmission output, FIELD, INTENSITY or ALL. Default: All.
@@ -4955,7 +4958,7 @@ class Analysis_Mueller(object):
         """Calculates all the parameters from the Mueller Matrix of a pure homogeneous diattenuator (using the diattenuance vector). If the object is not a pure homogenous diattenuator, some parameters may be wrong.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             transmissions (string): Determines the type of transmission output, FIELD, INTENSITY or ALL. Default: All.
@@ -5049,7 +5052,7 @@ class Analysis_Mueller(object):
         """Calculates all the parameters from the Mueller Matrix of a pure homogeneous diattenuator (using the polarizance vector). If the object is not a pure homogenous diattenuator, some parameters may be wrong.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             transmissions (string): Determines the type of transmission output, FIELD, INTENSITY or ALL. Default: All.
@@ -5141,7 +5144,7 @@ class Analysis_Mueller(object):
         """Calculates all the parameters from the Mueller Matrix of a pure homogeneous retarder. If the object is not a pure homogenous retarder, some parameters may be wrong.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
         Parameters:
             angles (string): Determines the type of angles output, CHARAC (characteristic angles), AZIMUTH (azimuth and ellipticity) or ALL. Default: All.
@@ -5211,7 +5214,7 @@ class Analysis_Mueller(object):
         """Method that filters experimental errors by making zero a certain number of eigenvalues of the covariance matrix.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 226.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 226.
 
         Parameters:
             Neig (int): Number of eigenvalues (1-3) of the covariant matrix to be made 0 (the smallest ones). Neig = 3 gives the pure part of the Cloude decomposition (see Mueller.purify, which also keeps M00). Default: 3.
@@ -5235,13 +5238,13 @@ class Analysis_Mueller(object):
     # # Matrix filtering
 
     def filter_purify_threshold(self, threshold=0.01, keep=False):
-        """Method that filters experimental errors by making zero a certain number of eigenvalues of the covariance matrix.
+        """Method that filters experimental errors by making zero the eigenvalues of the covariance matrix lower than a threshold.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 226.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016) pp 226.
 
         Parameters:
-            threshold (float): If eigenvalues are lower than threshold, they will be make 0. Default: 0.01.
+            threshold (float): Eigenvalues lower than threshold are set to 0. Default: 0.01.
             keep (bool): If True, the original object won't be altered. Default: False.
 
         Returns:
@@ -5348,7 +5351,7 @@ class Analysis_Mueller(object):
         """Polar decomposition of a pure Mueller matrix in a retarder and a diattenuator.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 151.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 151.
             S. Y. Lu, R. A. Chipman; "Interpretation of Mueller matrices based on polar decomposition"; J. Opt. Soc. Am. A/Vol. 13, No. 5 (1996)
 
         Parameters:
@@ -5554,7 +5557,7 @@ class Analysis_Mueller(object):
         TODO: When the depolarizer is singular with 2 or 3 non-zero eigenvalues, the decomposed retarder is often erroneous (60-80% of the time).
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 257.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 257.
 
         Parameters:
             decomposition (string): string with the order of the elements: depolarizer (P), retarder (R) or diattenuator (D). There are six possible decompositions: PRD, RDP, PDR, RDP, DRP and DPR. Default: PRD.
@@ -5620,27 +5623,28 @@ class Analysis_Mueller(object):
             val, vect = Mf2.parameters.eig(values_as_matrix=True,
                                            vectors_as_matrix=True,
                                            shape=False)
-            # print(val, vect)
-            # Recompose the matrix of depolarizer using the square root of the eigenvalues
-            H, diag, Ht = create_Mueller(('R2', 'Diag', 'R2T'))
-            diag.from_components([np.sqrt(val[0, :])] + 4 * [0] +
-                                 [np.sqrt(val[1, :])] + 4 * [0] +
-                                 [np.sqrt(val[2, :])] + 4 * [0] +
-                                 [np.sign(det) * np.sqrt(val[3, :])])
-            H.from_matrix(vect)
-            Ht.from_matrix(np.conj(np.transpose(vect, axes=(1, 0, 2))))
-            result = H * diag * Ht
-            # print(H, diag, Ht)
-            # print('result1', result)
-            mp = result.parameters.small_matrix()
-            Mp.from_blocks(Pv=Pvf, m=mp)
-            # Finally, the retarder can be calculated by using the inverse matrix of Mp
-            diag.from_components([1 / np.sqrt(val[0, :])] + 4 * [0] +
-                                 [1 / np.sqrt(val[1, :])] + 4 * [0] +
-                                 [1 / np.sqrt(val[2, :])] + 4 * [0] +
-                                 [np.sign(det) / np.sqrt(val[3, :])])
-            result = H * diag * Ht
-            # print('result2', result)
+            # Small matrix of the depolarizer: m_P = sign(det(M)) * sqrt(mf * mf^T)
+            # (Lu and Chipman). The square root is calculated with the
+            # orthonormal eigenvectors of the symmetric matrix mf * mf^T (eigh),
+            # which are also valid when there are degenerate eigenvalues.
+            m_f = np.moveaxis(
+                np.reshape(Mf.parameters.small_matrix(shape=False),
+                           (3, 3, -1)), -1, 0)
+            m_f2 = m_f @ np.transpose(m_f, axes=(0, 2, 1))
+            m_f2 = (m_f2 + np.transpose(m_f2, axes=(0, 2, 1))) / 2
+            val_s, vect_s = np.linalg.eigh(m_f2)
+            val_s[val_s < 0] = 0
+            sign_det = np.where(np.ravel(det) < 0, -1, 1)[:, np.newaxis,
+                                                         np.newaxis]
+            vect_s_T = np.transpose(vect_s, axes=(0, 2, 1))
+            mp = sign_det * (vect_s * np.sqrt(val_s)[:, np.newaxis, :]
+                             ) @ vect_s_T
+            Mp.from_blocks(Pv=Pvf, m=np.moveaxis(mp, 0, -1))
+            # Finally, the retarder can be calculated by using the inverse matrix of m_P
+            with np.errstate(divide='ignore', invalid='ignore'):
+                mp_inv = sign_det * (vect_s / np.sqrt(val_s)[:, np.newaxis, :]
+                                     ) @ vect_s_T
+            result = Mueller().from_blocks(m=np.moveaxis(mp_inv, 0, -1))
             Mr = result * Mf
             # print('Mf', Mf, result, Mr)
 
@@ -6265,22 +6269,22 @@ class Check_Mueller(object):
                     draw=False):
         r"""A Mueller matrix must fulfill several conditions in order to be physically realizable:
 
-        1. $M_{ij}\in\mathbb{R}$ for i, j = 0, 1, 2 and 3.
-        2a. $M_{00} \geq 0$.
-        2b. $M_{00} \leq 1$ (except in active media).
-        3. $M_{00}\geq abs(M_{ij})$ for i, j = 0, 1, 2 and 3.
-        4a. $D \leq 1$
-        4a. $P \leq 1$.
-        5a. $M_{00} (1 + D) \leq 1$ (except in active media).
-        5b. $M_{00} (1 + P) \leq 1$ (except in active media).
-        6. $Tr(M*M^T)\leq 4(M_{00})^2$.
-        7a. $M_{00}^{2}\left(1-D\right)^{2}\geq\sum_{i=1}^{3}\left(M_{i0}-\sum_{j=1}^{3}M_{ij}\frac{M_{0j}}{M_{00}D}\right)^{2}$ (the output of the totally polarized state with minimum transmission must be physical). If D = 0, the fraction is replaced by 0.
-        7b. $M_{00}^{2}\left(1-P\right)^{2}\geq\sum_{i=1}^{3}\left(M_{0i}-\sum_{j=1}^{3}M_{ji}\frac{M_{j0}}{M_{00}P}\right)^{2}$ (same for the transposed matrix). If P = 0, the fraction is replaced by 0.
-        8a. $\lambda_{i}\in\mathbb{R}$
-        8b. $\lambda_{i}  \geq  0$.
-        8c. $\lambda_{i}  \leq  1$ (except in active media).
+        * **1.** :math:`M_{ij}\in\mathbb{R}` for i, j = 0, 1, 2 and 3.
+        * **2a.** :math:`M_{00} \geq 0`.
+        * **2b.** :math:`M_{00} \leq 1` (except in active media).
+        * **3.** :math:`M_{00}\geq abs(M_{ij})` for i, j = 0, 1, 2 and 3.
+        * **4a.** :math:`D \leq 1`
+        * **4b.** :math:`P \leq 1`.
+        * **5a.** :math:`M_{00} (1 + D) \leq 1` (except in active media).
+        * **5b.** :math:`M_{00} (1 + P) \leq 1` (except in active media).
+        * **6.** :math:`Tr(M*M^T)\leq 4(M_{00})^2`.
+        * **7a.** :math:`M_{00}^{2}\left(1-D\right)^{2}\geq\sum_{i=1}^{3}\left(M_{i0}-\sum_{j=1}^{3}M_{ij}\frac{M_{0j}}{M_{00}D}\right)^{2}` (the output of the totally polarized state with minimum transmission must be physical). If D = 0, the fraction is replaced by 0.
+        * **7b.** :math:`M_{00}^{2}\left(1-P\right)^{2}\geq\sum_{i=1}^{3}\left(M_{0i}-\sum_{j=1}^{3}M_{ji}\frac{M_{j0}}{M_{00}P}\right)^{2}` (same for the transposed matrix). If P = 0, the fraction is replaced by 0.
+        * **8a.** :math:`\lambda_{i}\in\mathbb{R}`
+        * **8b.** :math:`\lambda_{i}  \geq  0`.
+        * **8c.** :math:`\lambda_{i}  \leq  1` (except in active media).
 
-        Being D the diattenuation, P the polarizance and $\lambda_{i}$ the eigenvalues of the covariance matrix.
+        Being D the diattenuation, P the polarizance and :math:`\lambda_{i}` the eigenvalues of the covariance matrix.
 
         References:
             Handbook of Optics vol 2. 22.34 (There is an errata in the equation equivalent to condition 7).
@@ -6532,7 +6536,7 @@ class Check_Mueller(object):
         """Checks if the matrix is homogeneous, i.e., its two eigenstates are perpendicular. If true, the inhomogeneity parameter must be 0.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 119.
 
         Parameters:
             non_pure (str): What to do with non pure (depolarizing) matrices: 'nan' gives NaN (the result is then a float array with 1, 0 or NaN); 'false' gives False; 'pure_warning' or 'pure' use their pure part (see Mueller.purify), with or without warning. Default: 'false'.
@@ -6586,12 +6590,12 @@ class Check_Mueller(object):
 
         1. Is physical
         2. Is pure
-        3. Diatteunation = 0.
+        3. Diattenuation = 0.
         4. Polarizance = 0.
-        5. M must be unitary ($M^{T}=M^{-1}$).
+        5. M must be unitary (:math:`M^{T}=M^{-1}`).
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 129.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 129.
 
         Parameters:
             give_all (bool): If True, the method also gives a list with the individual conditions. Default: False.
@@ -6620,14 +6624,17 @@ class Check_Mueller(object):
                                                  out_number=out_number)
         cond4 = par <= tol_default
 
-        # Unitary
-        obj_T = self.parent.transpose(keep=True)
-        obj_inv = self.parent.inverse(keep=True)
-        cond5 = norm_1a = obj_error(obj_T,
-                                    obj_inv,
-                                    shape=shape,
-                                    shape_like=shape_like,
-                                    out_number=out_number) < tol_default
+        # Unitary. Check M^T * M = I instead of M^T = M^-1, so singular matrices (such as perfect polarizers) do not raise an error
+        M = self.parent.M
+        MtM = np.einsum('jin,jkn->ikn', M, M)
+        norm = np.linalg.norm(MtM - np.eye(4)[:, :, np.newaxis], axis=(0, 1))
+        if out_number and norm.size == 1:
+            norm = norm[0]
+        norm = reshape([norm],
+                       shape_like=shape_like,
+                       shape_fun=shape,
+                       obj=self.parent)
+        cond5 = norm < tol_default
 
         # Reshape
         cond1, cond2, cond3, cond4, cond5 = reshape([cond1, cond2, cond3, cond4, cond5],
@@ -6666,16 +6673,16 @@ class Check_Mueller(object):
                         shape=None,
                         verbose=False,
                         draw=False):
-        """Checks if the matrix M corresponds to a pure homogeneous diattenuator. It must fullfill several conditions:
+        """Checks if the matrix M corresponds to a pure homogeneous diattenuator. It must fulfill several conditions:
 
         1. Is physical
         2. Is pure
         3. Diattenuation > 0.
-        4. $M = M^T$.
+        4. :math:`M = M^T`.
         5. The eigenstates of M are the Stokes vectors (1, D) and (1, -D).
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
 
         Parameters:
             give_all (bool): If True, the method also gives a list with the individual conditions. Default: False.
@@ -6748,18 +6755,18 @@ class Check_Mueller(object):
             return cond
 
     def is_polarizer(self, *args, **kwargs):
-        """Checks if the matrix M corresponds to a pure homogeneous polarizer (diattenuator). It must fullfill several conditions:
+        """Checks if the matrix M corresponds to a pure homogeneous polarizer (diattenuator). It must fulfill several conditions:
 
         1. Is physical
         2. Is pure
         3. Polarizance > 0.
-        4. $M = M^T$.
+        4. :math:`M = M^T`.
         5. The eigenstates of M are the Stokes vectors (1, P) and (1, -P).
 
         Note: This method is the same as is_diattenuator.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 142.
 
         Parameters:
             give_all (bool): If True, the method also gives a list with the individual conditions. Default: False.
@@ -6784,11 +6791,11 @@ class Check_Mueller(object):
                        shape=None,
                        verbose=False,
                        draw=False):
-        """Checks if the matrix M corresponds to a depolarizer. It must fullfill several conditions:
+        """Checks if the matrix M corresponds to a depolarizer. It must fulfill several conditions:
 
         1. Is physical
         2. Depolarization index > 0.
-        3. $m = m^T$ (m being the small m matrix).
+        3. :math:`m = m^T` (m being the small m matrix).
 
         References:
             S. Y. Lu, R. A. Chipman; "Interpretation of Mueller matrices based on polar decomposition"; J. Opt. Soc. Am. A/Vol. 13, No. 5 (1996)
@@ -6855,7 +6862,7 @@ class Check_Mueller(object):
         """Checks if the matrix is singular (det(M) = 0).
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 282.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 282.
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
@@ -6891,7 +6898,7 @@ class Check_Mueller(object):
                      verbose=False,
                      draw=False):
         """
-        Determines if the object matrix is symmetric (i.e. $$M = M^T$$).
+        Determines if the object matrix is symmetric (i.e. :math:`M = M^T`).
 
         Parameters:
             out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.

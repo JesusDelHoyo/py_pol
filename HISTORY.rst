@@ -2,6 +2,29 @@
 History
 =======
 
+2.0.2
+-----------------------
+Updates to modern standards:
+
+* Compatibility with numpy 2.x and matplotlib 3.10+.
+
+Bugfixes:
+
+* Fixed is_retarder with singular Mueller matrices.
+* Fixed extract_charac_angles, extract_azimuth_elipt and order_eig.
+* Fixed azimuth of states with alpha close to 45 deg.
+* Integer arrays are stored as float in Stokes and Mueller objects.
+* Fixed the polar decomposition of Mueller matrices with degenerate depolarizers or unknown global phase.
+* Printing of py_pol objects no longer adds a backspace character at the end of each matrix.
+* Fixed the Malus law equation for imperfect polarizers in the examples.
+
+Documentation:
+
+* Improved README (installation and quick start) and documentation structure.
+* Math in docstrings rendered correctly; docstrings fixed and completed.
+* Improved Malus law and Zeno effect examples.
+* New Papers examples section: characterization of retarders and polarizers.
+
 2.0.1
 -----------------------
 New test suite:

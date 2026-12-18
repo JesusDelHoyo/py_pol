@@ -297,9 +297,14 @@ def draw_ellipse(E,
             if Ncurves > 1:
                 plt.legend()
             elif depol_contour and indC == Ncurves - 1:
-                for ind, elem in enumerate(contour_levels):
-                    CS.collections[ind].set_label('P = {}'.format(elem))
-                plt.legend()
+                # QuadContourSet.collections was removed in matplotlib 3.10
+                handles, labels = axis.get_legend_handles_labels()
+                handles_CS, _ = CS.legend_elements()
+                handles = handles + handles_CS
+                labels = labels + [
+                    'P = {}'.format(elem) for elem in contour_levels
+                ]
+                axis.legend(handles, labels)
             if depol_prob and is_depol[indS]:
                 divider = make_axes_locatable(axis)
                 cax = divider.append_axes("right", size="5%", pad=0.05)

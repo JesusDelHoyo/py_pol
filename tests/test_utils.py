@@ -9,12 +9,83 @@ import numpy as np
 import pytest
 
 from py_pol import degrees, eps
+from py_pol.jones_vector import Jones_vector
+from py_pol.mueller import Mueller
 from py_pol.utils import (azimuth_elipt_2_charac_angles,
-                          charac_angles_2_azimuth_elipt, comparison, fit_sine,
+                          charac_angles_2_azimuth_elipt, comparison,
+                          extract_azimuth_elipt, extract_charac_angles,
+                          fit_sine, order_eig,
                           rotation_matrix_Mueller)
 
 
 class Test_Utils(object):
+    def test_extract_charac_angles(self):
+        alpha = np.array([0.3, 1.2, 60 * degrees])
+        delay = np.array([0.5, 4.0, 200 * degrees])
+        M = Mueller().diattenuator_charac_angles(p1=1,
+                                                 p2=0.2,
+                                                 alpha=alpha,
+                                                 delay=delay)
+        vector = M.parameters.diattenuation_vector()
+        alpha_out, delay_out = extract_charac_angles(vector)
+        np.testing.assert_allclose(alpha_out, alpha, atol=1e-10)
+        np.testing.assert_allclose(delay_out, delay, atol=1e-10)
+
+    def test_azimuth_linear_45_with_rounding(self):
+        # alpha = 45 deg with rounding errors must not give 135 deg
+        for da in (-1e-14, 0, 1e-14):
+            for delta in (0, 1e-14, 2 * np.pi - 1e-14, 30 * degrees,
+                          330 * degrees):
+                azimuth, _ = charac_angles_2_azimuth_elipt(
+                    np.pi / 4 + da, delta)
+                assert abs(azimuth - 45 * degrees) < 1e-9
+
+    def test_azimuth_linear_45_global_phase(self):
+        J = Jones_vector().from_matrix(
+            np.array([[0.49999999999999956 + 0.5000000000000003j],
+                      [0.49999999999999994 + 0.5000000000000004j]]))
+        assert abs(J.parameters.azimuth() - 45 * degrees) < 1e-9
+
+    def test_charac_angles_azimuth_elipt_round_trip(self):
+        alpha = np.random.rand(1000) * np.pi / 2
+        delta = np.random.rand(1000) * 2 * np.pi
+        alpha[:10] = np.pi / 4 + np.linspace(-1e-12, 1e-12, 10)
+        azimuth, ellipticity = charac_angles_2_azimuth_elipt(alpha, delta)
+        alpha2, delta2 = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
+        np.testing.assert_allclose(alpha2, alpha, atol=1e-8)
+        ddelta = np.angle(np.exp(1j * (delta2 - delta)))
+        np.testing.assert_allclose(ddelta, 0, atol=1e-6)
+
+    @pytest.mark.parametrize("delta, ellipticity", [(np.pi / 2, np.pi / 4),
+                                                    (3 * np.pi / 2,
+                                                     -np.pi / 4)])
+    def test_charac_angles_2_azimuth_elipt_circular(self, delta, ellipticity):
+        azimuth, el = charac_angles_2_azimuth_elipt(np.pi / 4, delta)
+        assert azimuth == 0
+        assert abs(el - ellipticity) < 1e-12
+
+    def test_extract_azimuth_elipt_keeps_input(self):
+        # The input vector must not be normalized in place
+        M = Mueller().diattenuator_azimuth_ellipticity(
+            p1=1, p2=0.2, azimuth=np.array([0.3, 2.0]),
+            ellipticity=np.array([0.1, -0.5]))
+        vector = M.parameters.diattenuation_vector()
+        vector_orig = vector.copy()
+        extract_azimuth_elipt(vector)
+        np.testing.assert_array_equal(vector, vector_orig)
+
+    @pytest.mark.parametrize("kind", ['normal', 'reverse'])
+    def test_order_eig_ND(self, kind):
+        val = np.random.rand(4, 2, 3)
+        vect = np.random.rand(4, 4, 2, 3)
+        val_ord, vect_ord = order_eig(val, vect, kind)
+        assert val_ord.shape == val.shape
+        assert vect_ord.shape == vect.shape
+        if kind == 'normal':
+            np.testing.assert_allclose(val_ord, np.sort(val, axis=0))
+        else:
+            np.testing.assert_allclose(val_ord, -np.sort(-val, axis=0))
+
     def test_fit_sine(self):
         N = 100  # number of data points
         t = np.linspace(0, 4 * np.pi, N)

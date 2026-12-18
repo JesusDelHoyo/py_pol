@@ -33,7 +33,7 @@ Jones_vector objects describe light polarization states in the Jones formalism.
 
 
 **Generation methods**
-    * **from_components**: Creates a Jones_vector object directly from the electric field components $E_x$ and $E_y$.
+    * **from_components**: Creates a Jones_vector object directly from the electric field components :math:`E_x` and :math:`E_y`.
     * **from_matrix**: Creates a Jones_vector object directly from a 2 x shape numpy array.
     * **from_list**: Creates a Jones_vector object directly from a list of 2 or 2x1 numpy arrays.
     * **from_distribution**: Creates a Jones vector from the temporal evolution of the electric field components.
@@ -71,7 +71,7 @@ Jones_vector objects describe light polarization states in the Jones formalism.
     * **amplitudes**: Calculates the electric field amplitudes of the Jones vector.
     * **intensity**: Calculates the intensity of the Jones vector.
     * **irradiance**: Calculates the irradiance of the Jones vector.
-    * **alpha**: Calculates the ratio between electric field amplitude angle ($|E_x|$/$|E_y|$).
+    * **alpha**: Calculates the ratio between electric field amplitude angle (:math:`|E_x|`/:math:`|E_y|`).
     * **delay / delta**: Calculates the delay (phase shift) between Ex and Ey components of the electric field.
     * **charac_angles**: Calculates both alpha and delay, the characteristic angles of the Jones vector.
     * **azimuth**: Calculates azimuth, that is, the orientation angle of the major axis.
@@ -498,11 +498,11 @@ class Jones_vector(Py_pol):
         """Calculates the recirpocal of the Jones vector, so the light is propagated in the opposite direction. It is calculated as Ey = -Ey.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp TODO.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp TODO.
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Reciprocal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Reciprocal of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_vector): Reciprocal Jones matrix.
@@ -526,11 +526,11 @@ class Jones_vector(Py_pol):
         """Calculates the orthogonal of the Jones vector.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 125.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 125.
 
         Parameters:
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Orthogonal of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Orthogonal of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_vector): Reciprocal Jones matrix.
@@ -565,7 +565,7 @@ class Jones_vector(Py_pol):
         Parameters:
             axis (int, list or tuple): Axes along which the summatory is performed. If None, all matrices are summed.
             keep (bool): If True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Sum of at the beggining of the name. Default: True.
+            change_name (bool): If True, changes the object name adding Sum of at the beginning of the name. Default: True.
 
         Returns:
             (Jones_vector): Modified object.
@@ -1312,7 +1312,7 @@ class Jones_vector(Py_pol):
         """Jones vector from azimuth and ellipticity angle. Maintiained for retrocompatibility.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
 
         Parameters:
             azimuth (numpy.array or float): [0, pi]: Azimuth. Default: 0.
@@ -1379,7 +1379,7 @@ class Jones_vector(Py_pol):
         """Jones vector from characteristic angles. Maintiained for retrocompatibility.
 
         References:
-            J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
+            J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137.
 
         Parameters:
             alpha (numpy.ndarray or float): Ratio between amplitude of components Ex/Ey of electric field. Default:0

@@ -177,6 +177,16 @@ class TestCreation:
         with pytest.raises(ValueError):
             Stokes().from_matrix(np.ones(5))
 
+    def test_from_matrix_int(self):
+        # Integer arrays are stored as float, so the parameters are not truncated
+        M = np.array([[1, 1, 1, 1], [1, -1, 0, 0], [0, 0, 1, -1],
+                      [0, 0, 0, 0]])
+        S = Stokes().from_matrix(M)
+        assert S.M.dtype == float
+        az, el = S.parameters.azimuth_ellipticity(use_nan=False)
+        assert_close(az, np.array([0, 90, 45, 135]) * degrees)
+        assert_close(el, np.zeros(4))
+
     # from_list
     def test_from_list(self):
         vecs = [rand((4, )) for _ in range(4)]

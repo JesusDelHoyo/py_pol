@@ -1216,8 +1216,8 @@ def PrintMatrices(list: List[np.ndarray], Nspaces: int = 3) -> str:
                     str = str + '{:+1.3f} + {:+1.3f}j '.format(M[row, col].real, M[row, col].imag)
                 else:
                     str = str + '{:+1.3f} '.format(M[row, col].real)
-            # End of matrix
-            str = str + '\b]'
+            # End of matrix (remove the last space instead of printing a backspace character, which is not rendered in the documentation)
+            str = str[:-1] + ']'
             str = str + Nspaces * ' '
         # End of line
         str = str + '\n'
@@ -1269,27 +1269,27 @@ def azimuth_elipt_2_charac_angles(
         ellipticity: Union[float, np.ndarray],
         out_number: bool = True) -> Tuple[Union[float, np.ndarray],
                                           Union[float, np.ndarray]]:
-    r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
+    r"""Function that converts azimuth and ellipticity angles to characteristic angles in Jones space.
 
-    .. math:: cos(2 \\alpha) = cos(2 \\phi) * cos(2 \\chi)
+    .. math:: \cos(2 \alpha) = \cos(2 \phi) \cos(2 \chi)
 
-    .. math:: tan(\\delta) = \\frac{tan(2 \\chi)}{sin(2 \\phi)}
+    .. math:: \tan(\delta) = \frac{\tan(2 \chi)}{\sin(2 \phi)}
 
-    TODO: Improve the 2D way of calculating
+    where :math:`\phi` is the azimuth, :math:`\chi` the ellipticity angle, :math:`\alpha` the ratio angle and :math:`\delta` the delay.
+
+    TODO: Improve the 2D way of calculating.
 
     References:
-        J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137 and 1543.
-
+        J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137 and 154.
 
     Parameters:
-        azimuth (float or numpy.ndarray) [0,np.pi]: Azimuth (angle of rotation).
-        ellipticity (float or numpy.ndarray) [-pi/4,np.pi/4]: Elipticity angle.
-        out_number (bool): if True and the result is a 1x1 array, return a number instead. Default: True.
-
+        azimuth (float or numpy.ndarray): Azimuth (angle of rotation), in [0, pi].
+        ellipticity (float or numpy.ndarray): Ellipticity angle, in [-pi/4, pi/4].
+        out_number (bool): If True and the result is a 1x1 array, return a number instead. Default: True.
 
     Returns:
-        alpha (float) [0,np.pi]: tan(alpha) is the ratio between the maximum amplitudes of the polarization elipse in X-Y coordinates.
-        delta (float) [0, 2*pi]: phase difference between both components of the eigenstates in Jones formalism.
+        alpha (float or numpy.ndarray): Ratio angle, in [0, pi/2]. tan(alpha) is the ratio between the maximum amplitudes of the polarization ellipse in X-Y coordinates.
+        delta (float or numpy.ndarray): Delay, in [0, 2*pi]. Phase difference between both components of the Jones vector.
     """
     # Prepare variables
     (azimuth, ellipticity), shape = prepare_variables(
@@ -1338,8 +1338,9 @@ def azimuth_elipt_2_charac_angles(
     alpha = put_in_limits(alpha, "alpha", out_number=out_number)
     delta = put_in_limits(delta, "delta", out_number=out_number)
     # Recover the shape
-    alpha = np.reshape(alpha, shape)
-    delta = np.reshape(delta, shape)
+    if shape is not None:
+        alpha = np.reshape(alpha, shape)
+        delta = np.reshape(delta, shape)
     # End
     return alpha, delta
 
@@ -1347,25 +1348,24 @@ def azimuth_elipt_2_charac_angles(
 def charac_angles_2_azimuth_elipt(
         alpha: Union[float, np.ndarray],
         delta: Union[float, np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
-    r"""Function that converts azimuth and elipticity to characteristic angles in Jones space.
+    r"""Function that converts characteristic angles in Jones space to azimuth and ellipticity angles.
 
-    .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
+    .. math:: \tan(2 \phi) = \tan(2 \alpha) \cos(\delta)
 
-    .. math:: tan(\delta) = \\frac{tan(2 \chi)}{sin(2 \phi)}
+    .. math:: \sin(2 \chi) = \sin(2 \alpha) \sin(\delta)
 
+    where :math:`\phi` is the azimuth, :math:`\chi` the ellipticity angle, :math:`\alpha` the ratio angle and :math:`\delta` the delay.
 
     References:
-        J. J. Gil, "Polarized light and the Mueller Matrix approach", pp 137 and 154.
+        J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 137 and 154.
 
     Parameters:
-        alpha (float) [0,np.pi]: tan(alpha) is the ratio between the maximum
-        amplitudes of the polarization elipse in X-Y coordinates.
-        delta (float) [0, 2*pi]: phase difference between both components of
-            the eigenstates in Jones formalism.
+        alpha (float or numpy.ndarray): Ratio angle, in [0, pi/2]. tan(alpha) is the ratio between the maximum amplitudes of the polarization ellipse in X-Y coordinates.
+        delta (float or numpy.ndarray): Delay, in [0, 2*pi]. Phase difference between both components of the Jones vector.
 
     Returns:
-        azimuth (float) [0,np.pi]: Azimuth (angle of rotation).
-        ellipticity (float) [-pi/4,np.pi/4]: Elipticity angle.
+        azimuth (float or numpy.ndarray): Azimuth (angle of rotation), in [0, pi].
+        ellipticity (float or numpy.ndarray): Ellipticity angle, in [-pi/4, pi/4].
     """
     # Prepare variables
     (alpha, delta), shape = prepare_variables(
@@ -1373,43 +1373,16 @@ def charac_angles_2_azimuth_elipt(
     # Check that the angles belong to the correct interval. If not, fix it.
     alpha = put_in_limits(alpha, "alpha", out_number=False)
     delta = put_in_limits(delta, "delta", out_number=False)
-    azimuth = np.zeros(alpha.shape, dtype=float)
-    ellipticity = np.zeros(alpha.shape, dtype=float)
-    # Check circular polarization case
-    cond1 = (np.abs(alpha - np.pi / 4) < tol_default**2) * (
-        (np.abs(delta - np.pi / 2) < tol_default**2) +
-        (np.abs(delta - 3 * np.pi / 2) < tol_default**2))
-    ellipticity[cond1] = np.sign(delta[cond1] - np.pi) * np.pi / 4
-    # Check the linear polarization at 0 and 90º case
-    cond2 = (alpha < tol_default) + (np.abs(alpha - np.pi / 2) < tol_default)
-    azimuth[cond2] = alpha[cond2]
-    # Calculate values using trigonometric functions
-    cond1 = np.logical_not(cond1 + cond2)
-    azimuth[cond1] = 0.5 * np.arctan(tan(2 * alpha[cond1]) * cos(delta[cond1]))
-    ellipticity[cond1] = 0.5 * np.arcsin(
-        sin(2 * alpha[cond1]) * sin(delta[cond1]))
-    # Use the other possible value from the arcs functions if necessary
-    Qalpha = which_quad(alpha)
-    Mdelta = which_quad(delta, octant=False)
-    cond2 = Qalpha == 2
-    azimuth[cond1 * cond2] = azimuth[cond1 * cond2] + np.pi / 2
-    cond2 = np.logical_not(cond2)
-    cond3 = (Mdelta == 2) + (Mdelta == 3)
-    azimuth[cond1 * cond2 * cond3] = azimuth[cond1 * cond2 * cond3] + np.pi
-    cond2 = (Mdelta == 0) + (Qalpha == 2.5)
-    azimuth[cond1 * cond2] = azimuth[cond1 * cond2] + np.pi
-    cond2 = np.logical_not(cond2)
-    cond3 = ((Mdelta == 1.5) + (Mdelta == 2.5) + (Mdelta == 3.5)) * (
-        (Qalpha == 1.5) + (Qalpha == 2.5))
-    azimuth[cond1 * cond2 * cond3] = azimuth[cond1 * cond2 * cond3] + np.pi
-    cond = (Qalpha == 1.5) * (Mdelta == 1.5)
-    ellipticity[cond] = np.pi / 4
-    azimuth[cond] = np.pi / 4
-    cond = (Qalpha == 1.5) * (Mdelta == 3.5)
-    ellipticity[cond] = -np.pi / 4
-    azimuth[cond] = np.pi / 4
-    cond = (Qalpha == 1.5) * (Mdelta >= 1.5) * (Mdelta <= 3.5)
-    azimuth[cond] = 3 * np.pi / 4
+    # Calculate them from the normalized Stokes parameters, which avoids the
+    # ill-conditioned arctan(tan(2 * alpha) * cos(delta)) near alpha = 45 deg
+    S1 = cos(2 * alpha)
+    S2 = sin(2 * alpha) * cos(delta)
+    S3 = sin(2 * alpha) * sin(delta)
+    azimuth = (0.5 * np.arctan2(S2, S1)) % np.pi
+    ellipticity = 0.5 * np.arcsin(np.clip(S3, -1, 1))
+    # The azimuth of circular polarization is not defined. Use 0
+    cond = np.sqrt(S1**2 + S2**2) < tol_default
+    azimuth[cond] = 0
 
     # if np.abs(alpha - np.pi / 4) < tol_default and (
     #         np.abs(delta - np.pi / 2) < tol_default
@@ -1437,32 +1410,34 @@ def charac_angles_2_azimuth_elipt(
     azimuth = put_in_limits(azimuth, "azimuth")
     ellipticity = put_in_limits(ellipticity, "ellipticity")
     # Reshape and return
-    azimuth = np.reshape(azimuth, shape)
-    ellipticity = np.reshape(ellipticity, shape)
+    if shape is not None:
+        azimuth = np.reshape(azimuth, shape)
+        ellipticity = np.reshape(ellipticity, shape)
     return azimuth, ellipticity
 
 
 def extract_azimuth_elipt(
         vector: np.ndarray,
         use_nan: bool = True) -> Tuple[np.ndarray, np.ndarray]:
-    r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
+    r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them have the form:
 
-    .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
+    .. math:: \vec{v} = v \left[\cos(2 \phi) \cos(2 \chi), \sin(2 \phi) \cos(2 \chi), \sin(2 \chi)\right]^{T}
 
-    .. math:: tan(\delay) = \\tan(2 \chi) / sin(2 \phi)
-
+    where :math:`\phi` is the azimuth and :math:`\chi` the ellipticity angle.
 
     References:
-        J. J. Gil, "Polarized light and the Mueller Matrix approach", pp 128 and 142.
+        J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 128 and 142.
 
     Parameters:
-        vector (np.array 1x3 or 3x1): vector to be measured
+        vector (numpy.ndarray): 3xN array of vectors.
+        use_nan (bool): If False, undefined values (nan), such as the azimuth of circular states, are replaced by 0. Default: True.
 
     Returns:
-        azimuth (float) [0,np.pi]: Azimuth (angle of rotation).
-        ellipticity (float) [-pi/4,np.pi/4]: Elipticity angle.
+        azimuth (numpy.ndarray): Azimuth (angle of rotation), in [0, pi].
+        ellipticity (numpy.ndarray): Ellipticity angle, in [-pi/4, pi/4].
     """
-    # Normalize
+    # Normalize. Work on a copy, so the array given by the user is not modified
+    vector = np.array(vector, dtype=float)
     norm = np.linalg.norm(vector, axis=0)
     cond = norm > tol_default
     if np.any(cond):
@@ -1485,7 +1460,7 @@ def extract_azimuth_elipt(
         if np.any(cond):
             azimuth[cond] = 0
         cond = np.isnan(ellipticity)
-        if np.any(ellipticity):
+        if np.any(cond):
             ellipticity[cond] = 0
     return azimuth, ellipticity
 
@@ -1494,26 +1469,27 @@ def extract_charac_angles(
         vector: np.ndarray,
         use_nan: bool = True,
         type: str = 'diattenuator') -> Tuple[np.ndarray, np.ndarray]:
-    r"""Function that extracts azimuth and ellipticity from a diattenuation, polarizance or retardance vector. All of them are of the form of: TODO.
+    r"""Function that extracts the characteristic angles (ratio angle and delay) from a diattenuation, polarizance or retardance vector. All of them have the form:
 
-    .. math:: cos(2 \\alpha) = cos(2 \phi) * cos(2 \chi)
+    .. math:: \vec{v} = v \left[\cos(2 \phi) \cos(2 \chi), \sin(2 \phi) \cos(2 \chi), \sin(2 \chi)\right]^{T}
 
-    .. math:: tan(\delay) = \\frac{tan(2 \chi)}{sin(2 \phi)}
-
+    where :math:`\phi` is the azimuth and :math:`\chi` the ellipticity angle. They are transformed to characteristic angles with :func:`azimuth_elipt_2_charac_angles`.
 
     References:
-        J. J. Gil, "Polarized light and the Mueller Matrix approach", pp 128 and 142.
+        J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016), pp 128 and 142.
 
     Parameters:
-        vector (np.array 1x3 or 3x1): vector to be measured
+        vector (numpy.ndarray): 3xN array of vectors.
+        use_nan (bool): If False, undefined values (nan), such as the azimuth of circular states, are replaced by 0. Default: True.
+        type (str): Type of vector. Default: 'diattenuator'.
 
     Returns:
-        alpha (float) [0,np.pi]: tan(alpha) is the ratio between the maximum amplitudes of the polarization elipse in X-Y coordinates.
-        delay (float) [0, 2*pi]: phase difference between both components of the eigenstates in Jones formalism.
+        alpha (numpy.ndarray): Ratio angle, in [0, pi/2]. tan(alpha) is the ratio between the maximum amplitudes of the polarization ellipse in X-Y coordinates.
+        delay (numpy.ndarray): Delay, in [0, 2*pi]. Phase difference between both components of the Jones vector.
     """
     # Do it with azimuth and ellipticity and convert
-    azimuth, ellipticity = extract_azimuth_elipt(
-        vector=vector, use_nan=use_nan, type=type)
+    azimuth, ellipticity = extract_azimuth_elipt(vector=vector,
+                                                 use_nan=use_nan)
     alpha, delay = azimuth_elipt_2_charac_angles(azimuth, ellipticity)
     return alpha, delay
 
@@ -1623,7 +1599,7 @@ def put_in_limits(
         if np.isnan(x):
             x = np.nan
         else:
-            x = float(x)
+            x = float(x.item())
 
     return x
 
@@ -1689,7 +1665,7 @@ def divide_in_blocks(M: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
                                              np.ndarray, np.ndarray]:
     """Function that creates a mueller matrix from their block components.
 
-    References: J.J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016)
+    References: J.J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016)
 
     Parameters:
         M (4x4 matrix): Mueller matrix of the diattenuator.
@@ -1805,8 +1781,8 @@ def matmul_pypol(M1: np.ndarray, M2: np.ndarray) -> np.ndarray:
     """Calculates the multiplication of two matrices from pypol objects.
 
     Parameters:
-        M1, (numpy.ndarray): Left array to multiply. Its shape must be (NxNxM).
-        M1, (numpy.ndarray): Right array to multiply. Its shape must be (NxNxM) or (NxM). The result will have the same shape.
+        M1 (numpy.ndarray): Left array to multiply. Its shape must be (NxNxM).
+        M2 (numpy.ndarray): Right array to multiply. Its shape must be (NxNxM) or (NxM). The result will have the same shape.
 
     Returns:
         (numpy.ndarray): Result.
@@ -1944,7 +1920,7 @@ def order_eig(
         # Save the old shape
         shape = list(val.shape)
         # Reshape
-        size = val.size / 4
+        size = val.size // 4
         val = np.reshape(val, [4, size])
         vect = np.reshape(vect, [4, 4, size])
     else:
@@ -2233,6 +2209,18 @@ def params_to_list(J: Any, verbose: bool = False) -> Any:
 def fit_distribution(param: np.ndarray,
                      dist: np.ndarray,
                      irrelevant: int = 0) -> np.ndarray:
+    r"""Error function to fit a set of cosine distributions with scipy.optimize.least_squares.
+
+    Each column j of dist is compared with :math:`A_j \cos(\theta_j + x W_j)`, where x is the row index.
+
+    Parameters:
+        param (numpy.ndarray): Array of 3M parameters: the M initial phases :math:`\theta_j`, the M frequencies :math:`W_j` and the M amplitudes :math:`A_j`.
+        dist (numpy.ndarray): NxM array with the M distributions to fit.
+        irrelevant (int): Not used. Default: 0.
+
+    Returns:
+        (numpy.ndarray): Flattened array of differences between the model and dist.
+    """
     s = dist.shape
     Th0, X = np.meshgrid(param[:s[1]], np.arange(s[0]))
     W, _ = np.meshgrid(param[s[1]:2 * s[1]], np.arange(s[0]))

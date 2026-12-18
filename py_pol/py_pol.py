@@ -93,6 +93,7 @@ class Py_pol(object):
 
     @property
     def name(self):
+        """Name of the object, used when printing it."""
         return self._name
 
     @name.setter
@@ -101,6 +102,7 @@ class Py_pol(object):
 
     @property
     def type(self):
+        """Type of the object (Jones_vector, Jones_matrix, Stokes or Mueller). Read only."""
         return self._type
 
     # @type.setter
@@ -109,6 +111,7 @@ class Py_pol(object):
 
     @property
     def M(self):
+        """numpy array with all the vectors (2xN or 4xN) or matrices (2x2xN or 4x4xN) of the object. N is the number of elements."""
         return self._M
 
     @M.setter
@@ -144,6 +147,9 @@ class Py_pol(object):
         # Set values
         if self.type in ("Jones_vector", "Jones_matrix"):
             self._M = np.array(value, dtype=complex)
+        elif not np.issubdtype(value.dtype, np.inexact):
+            # Integer or bool arrays would truncate the calculations
+            self._M = np.array(value, dtype=float)
         else:
             self._M = value
         self._size = value.shape[-1]
@@ -156,6 +162,7 @@ class Py_pol(object):
 
     @property
     def size(self):
+        """Number of elements (vectors or matrices) stored in the object. Read only."""
         return self._size
 
     # @size.setter
@@ -168,6 +175,7 @@ class Py_pol(object):
 
     @property
     def shape(self):
+        """Shape used to represent the elements of the object (and the results of its parameters and checks). Its product must be equal to size."""
         return self._shape
 
     @shape.setter
@@ -187,6 +195,7 @@ class Py_pol(object):
 
     @property
     def ndim(self):
+        """Number of dimensions of the object (0 if it has a single element). Read only."""
         return self._ndim
 
     # @ndim.setter
@@ -328,7 +337,7 @@ class Py_pol(object):
         Parameters:
             axis (int, list or tuple): Axes along which the flip is performed. If None, the object is flipped as flattened. Default: None.
             keep (bool): if True, the original element is not updated. Default: False.
-            change_name (bool): If True, changes the object name adding Flip of at the beggining of the name. Default: False.
+            change_name (bool): If True, changes the object name adding Flip of at the beginning of the name. Default: False.
 
         Returns:
             (Py_pol): Modified object.

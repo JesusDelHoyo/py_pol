@@ -4,16 +4,13 @@ Welcome to Python polarization's documentation!
 .. toctree::
    :maxdepth: 5
    :caption: Contents:
-   :numbered:
-   :glob:
-
-
+   :numbered: 3
 
    readme
    installation
-   examples
    tutorials
-   modules
+   examples
+   py_pol
    contributing
    history
    authors

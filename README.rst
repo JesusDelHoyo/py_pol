@@ -20,7 +20,7 @@ Python polarization
 * Documentation: https://py-pol.readthedocs.io/en/master/
 * Source code moved to GitHub: https://github.com/JesusDelHoyo/py_pol
 
-.. image:: logo.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/logo.png
    :width: 75
    :align: right
 
@@ -28,26 +28,33 @@ Python polarization
 
 Features
 --------
-Py-pol is a Python library for Jones and Stokes-Mueller polarization optics. It has 4 main modules:
+py_pol is a Python library for Jones and Stokes-Mueller polarization optics. It has 4 main modules:
 
-    * jones_vector - Light polarization states in Jones formalism (2x1 vectors).
+* jones_vector - Light polarization states in Jones formalism (2x1 vectors).
+* jones_matrix - Optical elements polarization properties in Jones formalism (2x2 matrices).
+* stokes - Light polarization states in Mueller-Stokes formalism (4x1 vectors).
+* mueller - Optical elements polarization properties in Mueller-Stokes formalism (4x4 matrices).
 
-    * jones_matrix - Optical elements polarization properties in Jones formalism (2x2 matrices).
+Each one has its own class, with multiple methods for generation, operation, parameter extraction and checks. A single object can store any number of vectors or matrices, so calculations over many states or elements are done at once. The drawings module represents polarization states as polarization ellipses or on the Poincaré sphere.
 
-    * stokes - Light polarization states in Mueller-Stokes formalism (4x1 vectors).
+Installation
+------------
 
-    * mueller - Optical elements polarization properties in Mueller-Stokes formalism (4x4 matrices).
+.. code-block:: console
 
+    pip install py-pol
 
-Each one has its own class, with multiple methods for generation, operation and parameters extraction.
+See the `installation guide <https://py-pol.readthedocs.io/en/master/installation.html>`_ for other options.
 
-Examples
---------
+Quick start
+-----------
+
+All the examples below can be copied and run as they are. The outputs shown were obtained with py_pol 2.0.1.
 
 Jones formalism
 ===============
 
-Generating Jones vectors and Matrices
+Create a Jones vector (light) and two Jones matrices (optical elements), and make the light go through them. Optical elements act from right to left, as in the matrix product:
 
 .. code-block:: python
 
@@ -56,300 +63,191 @@ Generating Jones vectors and Matrices
     from py_pol.utils import degrees
 
     j0 = Jones_vector("j0")
-    j0.linear_light(angle=45*degrees)
+    j0.linear_light(azimuth=45*degrees)
 
-    m0 = Jones_matrix("m0")
-    m0.diattenuator_linear( p1=0.75, p2=0.25, angle=45*degrees)
+    J0 = Jones_matrix("J0")
+    J0.diattenuator_linear(p1=0.75, p2=0.25, azimuth=45*degrees)
 
-    m1 = Jones_matrix("m1")
-    m1.quarter_waveplate(angle=0 * degrees)
+    J1 = Jones_matrix("J1")
+    J1.quarter_waveplate(azimuth=0*degrees)
 
-    j1=m1*m0*j0
+    j1 = J1 * J0 * j0
+    print(j1)
 
-Extracting information form Jones Vector.
+.. code-block:: text
 
-.. code-block:: python
+    J1 * J0 @ 45.00 deg * j0 =
+    [+0.530 + +0.000j]
+    [+0.000 + -0.530j]
 
-    print(j0,'\n')
-    print(j0.parameters)
-
-.. code-block:: python
-
-    j0 = [+0.707; +0.707]
-
-    parameters of j0:
-        intensity        : 1.000 arb.u
-        alpha            : 45.000 deg
-        delay            : 0.000 deg
-        azimuth          : 45.000 deg
-        ellipticity angle: 0.000 deg
-        a, b             : 1.000  0.000
-        phase            : 0.000 deg
+Each object has a ``parameters`` attribute with methods to extract its properties. With ``verbose=True`` the result is also printed:
 
 .. code-block:: python
 
-    print(j1,'\n')
-    print(j1.parameters)
+    I = j1.parameters.intensity(verbose=True)
+    az, el = j1.parameters.azimuth_ellipticity(verbose=True)
+
+.. code-block:: text
+
+    The intensity of J1 * J0 @ 45.00 deg * j0 is (a.u.):
+    0.5625
+
+    The azimuth and ellipticity angles of J1 * J0 @ 45.00 deg * j0 are (deg.):
+      Azimuth (deg.)
+    135.0
+      Ellipticity angle (deg.)
+    -45.0
+
+The same works for Jones matrices:
 
 .. code-block:: python
 
-        m1 * m0 @45.00 deg * j0 = [+0.530+0.000j; +0.000+0.530j]'
+    print(J0)
+    D = J0.parameters.diattenuation(verbose=True)
+    R = J1.parameters.retardance(verbose=True)
 
-        parameters of m1 * m0 @45.00 deg * j0:
-            intensity        : 0.562 arb.u
-            alpha            : 45.000 deg
-            delay            : 90.000 deg
-            azimuth          : 8.618 deg
-            ellipticity angle: -45.000 deg
-            a, b             : 0.530  0.530
-            phase            : 0.000 deg
+.. code-block:: text
 
-Extracting information form Jones Matrices.
+    J0 @ 45.00 deg =
+    [+0.500 +0.250]
+    [+0.250 +0.500]
 
-.. code-block:: python
+    The diattenuation of J0 @ 45.00 deg is:
+    0.8
 
-    print(m0,'\n')
-    print(m0.parameters)
-
-.. code-block:: python
-
-        m0 @45.00 deg =
-              [+0.500, +0.250]
-              [+0.250, +0.500]
-
-        parameters of m0 @45.00 deg:
-            is_homogeneous: True
-            delay:          0.000 deg
-            diattenuation:  0.800
-
-
-.. code-block:: python
-
-
-    print(m1,'\n')
-    print(m1.parameters)
-
-
-.. code-block:: python
-
-
-        m1 =
-              [+1+0j, +0+0j]
-              [+0+0j, +0+1j]
-
-        parameters of m1:
-            is_homogeneous: True
-            delay:          90.000 deg
-            diattenuation:  0.000
-
-
-
+    The retardance of J1 is (deg.):
+    90.0
 
 Stokes-Mueller formalism
 ========================
 
-Generating Stokes vectors and Mueller matrices.
-
+Stokes vectors and Mueller matrices are used in the same way:
 
 .. code-block:: python
-
 
     from py_pol.stokes import Stokes
     from py_pol.mueller import Mueller
     from py_pol.utils import degrees
 
-    j0 = Stokes("j0")
-    j0.linear_light(angle=45*degrees)
+    s0 = Stokes("s0")
+    s0.linear_light(azimuth=45*degrees)
 
-    m1 = Mueller("m1")
-    m1.diattenuator_linear(p1=1, p2=0, angle=0*degrees)
+    M1 = Mueller("M1")
+    M1.diattenuator_linear(p1=1, p2=0, azimuth=0*degrees)
 
-    j1=m1*j0
+    s1 = M1 * s0
+    print(s1)
+    I = s1.parameters.intensity(verbose=True)
+    P = s1.parameters.degree_polarization(verbose=True)
 
+.. code-block:: text
 
-Extracting information from Stokes vectors.
+    M1 * s0 =
+    [+0.500]
+    [+0.500]
+    [+0.000]
+    [+0.000]
 
-Determining the intensity of a Stokes vector:
+    The intensity of M1 * s0 is (a.u.):
+    0.5
 
-.. code-block:: python
+    The degree of polarization of M1 * s0 is:
+    1.0
 
-    i1=j0.parameters.intensity()
-    print("intensity = {:4.3f} arb. u.".format(i1))
-
-
-.. code-block:: python
-
-    intensity = 1.000 arb. u.
-
-Determining all the parameters of a Stokes vector:
-
-.. code-block:: python
-
-
-    print(j0,'\n')
-    print(j0.parameters)
+Extracting information from a Mueller matrix:
 
 .. code-block:: python
 
-        j0 = [ +1;  +0;  +1;  +0]
+    M2 = Mueller("M2")
+    M2.diattenuator_retarder_linear(p1=1, p2=0.5, R=90*degrees, azimuth=0)
+    print(M2)
+    R = M2.parameters.retardance(verbose=True)
+    D = M2.parameters.diattenuation(verbose=True)
 
+.. code-block:: text
 
-        parameters of j0:
-            intensity             : 1.000 arb. u.
-            amplitudes            : E0x 0.707, E0y 0.707, E0_unpol 0.000
-            degree polarization   : 1.000
-            degree linear pol.    : 1.000
-            degree   circular pol.: 0.000
-            alpha                 : 45.000 deg
-            delay                 : 0.000 deg
-            azimuth               : 45.000 deg
-            ellipticity  angle    : 0.000 deg
-            ellipticity  param    : 0.000
-            eccentricity          : 1.000
-            polarized vector      : [+1.000; +0.000; +1.000; +0.000]'
-            unpolarized vector    : [+0.000; +0.000; +0.000; +0.000]'
+    M2 =
+    [+0.625 +0.375 +0.000 +0.000]
+    [+0.375 +0.625 +0.000 +0.000]
+    [+0.000 +0.000 +0.000 +0.500]
+    [+0.000 +0.000 -0.500 +0.000]
 
-.. code-block:: python
+    The retardance of M2 is (deg):
+    90.0
 
+    The diattenuation of M2 is:
+    0.6
 
-    print(j1,'\n')
-    print(j1.parameters)
+``M2.parameters.get_all()`` calculates all the parameters at once and returns them in a dictionary.
 
-.. code-block:: python
-
-        m1 * j0 = [+0.500; +0.500; +0.000; +0.000]
-
-        parameters of m1 * j0:
-            intensity             : 0.500 arb. u.
-            amplitudes            : E0x 0.707, E0y 0.000, E0_unpol 0.000
-            degree polarization   : 1.000
-            degree linear pol.    : 1.000
-            degree   circular pol.: 0.000
-            alpha                 : 0.000 deg
-            delay                 : 0.000 deg
-            azimuth               : 0.000 deg
-            ellipticity  angle    : 0.000 deg
-            ellipticity  param    : 0.000
-            eccentricity          : 1.000
-            polarized vector      : [+0.500; +0.500; +0.000; +0.000]'
-            unpolarized vector    : [+0.000; +0.000; +0.000; +0.000]'
-
-
-
-
-Extracting information from Mueller matrices.
+The ``checks`` attribute classifies the object:
 
 .. code-block:: python
 
-    m2 = Mueller("m2")
-    m2.diattenuator_retarder_linear(D=90*degrees, p1=1, p2=0.5, angle=0)
-    delay = m2.parameters.retardance()
-    print("delay = {:2.1f}º".format(delay/degrees))
+    M3 = Mueller("M3")
+    M3.diattenuator_linear(p1=1, p2=0.2, azimuth=0*degrees)
+    print(M3.checks.is_physical(), M3.checks.is_homogeneous(), M3.checks.is_retarder())
+
+.. code-block:: text
+
+    True True False
+
+Many objects at once
+====================
+
+All the creation methods accept arrays, so a single py_pol object can store many vectors or matrices. Operations and parameters are then calculated for all of them at once:
 
 .. code-block:: python
 
-    delay = 90.0º
+    import numpy as np
 
-There is a function in Parameters_Jones_Vector class, .get_all() that will compute all the parameters available and stores in a dictionary .dict_params(). Info about dict parameters can be revised using the print function.
+    j = Jones_vector("j")
+    j.linear_light(azimuth=np.linspace(0, 135*degrees, 4))
+    print(j)
+    az = j.parameters.azimuth(verbose=True)
 
+.. code-block:: text
 
-.. code-block:: python
+    j =
+    [+1.000]   [+0.707]   [+0.000]   [-0.707]
+    [+0.000]   [+0.707]   [+1.000]   [+0.707]
 
-    print(m2,'\n')
-    m2.parameters.get_all()
-    print(m2.parameters)
+    The azimuth of j is (deg.):
+    [  0.  45.  90. 135.]
+    The mean value is 67.5 +- 50.31152949374527
 
-
-.. code-block:: python
-
-        m2 =
-          [+0.6250, +0.3750, +0.0000, +0.0000]
-          [+0.3750, +0.6250, +0.0000, +0.0000]
-          [+0.0000, +0.0000, +0.0000, +0.5000]
-          [+0.0000, +0.0000, -0.5000, +0.0000]
-
-      Parameters of m2:
-          Transmissions:
-              - Mean                  : 62.5 %.
-              - Maximum               : 100.0 %.
-              - Minimum               : 25.0 %.
-          Diattenuation:
-              - Total                 : 0.600.
-              - Linear                : 0.600.
-              - Circular              : 0.000.
-          Polarizance:
-              - Total                 : 0.600.
-              - Linear                : 0.600.
-              - Circular              : 0.000.
-          Spheric purity              : 0.872.
-          Retardance                  : 1.571.
-          Polarimetric purity         : 1.000.
-          Depolarization degree       : 0.000.
-          Depolarization factors:
-              - Euclidean distance    : 1.732.
-              - Depolarization factor : 0.000.
-          Polarimetric purity indices:
-              - P1                    : 1.000.
-              - P2                    : 1.000.
-              - P3                    : 1.000.
-
-There are many types of Mueller matrices. The Check_Mueller calss implements all the checks that can be performed in order to clasify a Mueller matrix. They are stored in the checks field of Mueller class.
-
-
-.. code-block:: python
-
-    m1 = Mueller("m1")
-    m1.diattenuator_linear(p1=1, p2=0.2, angle=0*degrees)
-    print(m1,'\n')
-
-    c1 = m1.checks.is_physical()
-    c2 = m1.checks.is_homogeneous()
-    c3 = m1.checks.is_retarder()
-    print('The linear diattenuator is physical: {}; hogeneous: {}; and a retarder: {}.'.format(c1, c2, c3))
-
-
-.. code-block:: python
-
-    m1 =
-      [+0.520, +0.480, +0.000, +0.000]
-      [+0.480, +0.520, +0.000, +0.000]
-      [+0.000, +0.000, +0.200, +0.000]
-      [+0.000, +0.000, +0.000, +0.200]
-
-
-    The linear diattenuator is physical: True; hogeneous: True; and a retarder: False.
+The `tutorials <https://py-pol.readthedocs.io/en/master/tutorials.html>`_ explain every class in detail, and the `examples <https://py-pol.readthedocs.io/en/master/examples.html>`_ show complete calculations.
 
 Drawings
-========
+--------
 
-The modules also allows to obtain graphical representation of polarization.
+py_pol can also draw polarization states.
 
-Drawing polarization ellipse for Jones vectors.
+Polarization ellipse of Jones vectors:
 
-.. image:: ellipse_Jones_1.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/ellipse_Jones_1.png
    :width: 600
 
-.. image:: ellipse_Jones_3.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/ellipse_Jones_3.png
    :width: 600
 
+Polarization ellipse of Stokes vectors, with a random distribution that represents the unpolarized part of the light:
 
-Drawing polarization ellipse for Stokes vectors with random distribution due to unpolarized part of light.
-
-.. image:: ellipse_Stokes_1.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/ellipse_Stokes_1.png
    :width: 600
 
-.. image:: ellipse_Stokes_2.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/ellipse_Stokes_2.png
    :width: 600
 
-Drawing Stokes vectors in Poincare sphere.
+Stokes vectors on the Poincaré sphere:
 
-.. image:: poincare2.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/poincare2.png
    :width: 600
 
-.. image:: poincare3.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/poincare3.png
    :width: 600
 
-.. image:: poincare4.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/poincare4.png
    :width: 600
 
 
@@ -390,7 +288,7 @@ where :math:`\Delta` is the retarder retardance.
 
 Authors
 -------
-.. image:: logoUCM.png
+.. image:: https://raw.githubusercontent.com/JesusDelHoyo/py_pol/main/images/logoUCM.png
    :width: 125
    :align: right
 
@@ -405,7 +303,9 @@ Authors
 
 Citing
 ------
-* J. Hoyo, L. M. Sanchez-Brea, A. Soria-Garcia, "Open source library for polarimetric calculations "py_pol"", Proc. SPIE 11875, Computational Optics 2021, 1187506 (14 September 2021); doi: 10.1117/12.2597163, https://spie.org/Publications/Proceedings/Paper/10.1117/12.2597163?SSO=1.
+If you use py_pol in your work, please cite:
+
+* J. del Hoyo, L. M. Sanchez-Brea, A. Soria-Garcia, "Open source library for polarimetric calculations 'py_pol'", Proc. SPIE 11875, Computational Optics 2021, 1187506 (2021). https://doi.org/10.1117/12.2597163
 * J. del Hoyo, L.M. Sanchez Brea, "py-pol, Python module for polarization optics", https://pypi.org/project/py-pol/ (2019)
 
 References
@@ -413,13 +313,13 @@ References
 
 * D. Goldstein "Polarized light" 2nd edition, Marcel Dekker (1993).
 
-* J. J. Gil, R. Ossikovsky "Polarized light and the Mueller Matrix approach", CRC Press (2016).
+* J. J. Gil, R. Ossikovski "Polarized light and the Mueller Matrix approach", CRC Press (2016).
 
 * C. Brosseau "Fundamentals of Polarized Light" Wiley (1998).
 
 * R. Martinez-Herrero, P. M. Mejias, G. Piquero "Characterization of partially polarized light fields" Springer series in Optical sciences (2009).
 
-* J. M. Bennet "Handbook of Optics 1" Chapter 5 'Polarization'.
+* J. M. Bennett "Handbook of Optics 1" Chapter 5 'Polarization'.
 
 * R. A. Chipman "Handbook of Optics 2" Chapter 2 'Polarimetry'.
 
@@ -428,9 +328,9 @@ References
 
 
 
-Acknowlegments
---------------
-This software was initially developed for the project Retos-Colaboración 2016 "Ecograb" (RTC-2016-5277-5) and "Teluro-AEI" (RTC2019-007113-3) of Ministerio de Economía y Competitivdad (Spain) and the European funds for regional development (EU), led by Luis Miguel Sanchez-Brea.
+Acknowledgments
+---------------
+This software was initially developed for the project Retos-Colaboración 2016 "Ecograb" (RTC-2016-5277-5) and "Teluro-AEI" (RTC2019-007113-3) of Ministerio de Economía y Competitividad (Spain) and the European funds for regional development (EU), led by Luis Miguel Sanchez-Brea.
 
 
 Credits
