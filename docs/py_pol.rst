@@ -6,7 +6,6 @@ Here it is the documentation of each module, class, method and function.
 
 .. toctree::
    :maxdepth: 4
-   :numbered:
    :glob:
 
    source/py_pol/py_pol.rst

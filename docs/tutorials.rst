@@ -6,7 +6,6 @@ These documents state all the particularities of the four main classes of py_pol
 
 .. toctree::
    :maxdepth: 4
-   :numbered:
    :glob:
 
    source/tutorial/Jones_vector.ipynb
